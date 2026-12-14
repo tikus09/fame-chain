@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fame Chain board preview</title>
+<meta name="claude:search" content="An interactive preview of the Fame Chain world-map game board, traced from a hand-drawn coloured map. Countries start white on a blue sea; pick a player colour and click countries to claim them, with gold inset boxes for the small Caribbean and Pacific islands. Includes zoom, pan, country search and a score count, like a digital Risk-style board.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:#AB0060;--ink:#fff;--soft:#FFD0E6;--sea:#00A8FF;--panel:light-dark(#8f0051,#5c0034)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark;--bg:#6e003e}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#6e003e}}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Fredoka,system-ui,sans-serif;overflow-x:clip}
+button,input{font:inherit}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+header{max-width:1400px;margin:0 auto;padding:20px 16px 8px;display:flex;flex-wrap:wrap;gap:12px 24px;align-items:end;justify-content:space-between}
+h1{margin:0;font-size:clamp(30px,4vw,44px);line-height:1.05;font-weight:700}
+header p{margin:4px 0 0;color:var(--soft);max-width:62ch}
+.tools{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.players{display:flex;gap:8px;flex-wrap:wrap}
+.chip{display:flex;align-items:center;gap:8px;min-height:44px;padding:4px 12px 4px 6px;border-radius:24px;border:2px solid transparent;background:var(--panel);color:#fff;cursor:pointer}
+.chip i{width:30px;height:30px;border-radius:50%;border:2px solid #000;display:block}
+.chip b{font-weight:600}.chip small{opacity:.85}
+.chip[aria-pressed=true]{border-color:#fff;background:#000}
+.chip:focus-visible,button:focus-visible,input:focus-visible{outline:3px solid #fff;outline-offset:2px}
+#q{height:44px;border-radius:22px;border:0;padding:0 16px;width:220px;color:#111;background:#fff;font-size:16px}
+</style>
+<header>
+<div>
+<h1>Fame Chain board</h1>
+<p>Your coloured map from page 4, with the colours taken out and every border drawn the same thickness. Pick a player, then click countries to claim them. Overseas territories colour with their country. The tiny Caribbean and Pacific islands sit in the gold boxes, like on your drawing.</p>
+</div>
+<div class="tools">
+<div class="players" id="players"></div>
+<input id="q" list="names" placeholder="Find a country" aria-label="Find a country">
+<datalist id="names"></datalist>
+</div>
+</header>
+
+<style>
+.board{max-width:1400px;margin:0 auto;padding:0 16px}
+.frame{position:relative;border-radius:18px;overflow:hidden;background:var(--sea);border:6px solid #fff;touch-action:none;aspect-ratio:var(--ar,2);user-select:none}
+.frame svg{width:100%;height:100%;display:block;cursor:grab}
+.frame svg.drag{cursor:grabbing}
+.cty{fill:#fff;transition:fill .15s}
+.cty:hover{filter:brightness(.88)}
+.lens{cursor:zoom-in}
+.flash{animation:fl .9s 3}
+@keyframes fl{50%{fill:#ffe600}}
+.zoom{position:absolute;right:12px;top:12px;display:flex;flex-direction:column;gap:8px}
+.zoom button{width:44px;height:44px;border-radius:12px;border:2px solid #000;background:#fff;color:#000;font-size:22px;font-weight:700;cursor:pointer}
+#tip{position:absolute;pointer-events:none;background:#111;color:#fff;padding:4px 10px;border-radius:10px;font-size:15px;white-space:nowrap;transform:translate(-50%,-130%);display:none}
+.loading{position:absolute;inset:0;display:grid;place-items:center;color:#003a5c;font-size:20px}
+</style>
+<section class="board">
+<div class="frame" id="frame">
+<div class="loading" id="loading">Loading the board…</div>
+<div class="zoom"><button id="zin" aria-label="Zoom in">+</button><button id="zout" aria-label="Zoom out">−</button><button id="zreset" aria-label="Show whole map">⤢</button></div>
+<div id="tip"></div>
+</div>
+</section>
+
+<style>
+.score{max-width:1400px;margin:0 auto;padding:16px 16px 32px;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr));gap:12px}
+.card{background:var(--panel);border-radius:16px;padding:14px 16px}
+.card h2{margin:0 0 6px;font-size:18px;font-weight:600}
+.card p{margin:0;color:var(--soft);font-size:15px}
+.row{display:flex;align-items:center;gap:10px;margin:4px 0}
+.row i{width:18px;height:18px;border-radius:50%;border:2px solid #000;flex:none}
+.row span{flex:1}.row b{font-size:20px}
+button.reset{margin-top:10px;min-height:44px;border-radius:22px;border:2px solid #fff;background:transparent;color:#fff;padding:0 16px;cursor:pointer}
+</style>
+<section class="score">
+<div class="card"><h2>Countries claimed</h2><div id="tally"></div><button class="reset" id="clear">Clear the board</button></div>
+<div class="card"><h2>How it was made</h2><p>Every shape is traced from your coloured map and matched to its real country. 200 countries: JetPunk's list plus Palestine, with the UK split into England, Scotland, Wales and Northern Ireland.</p></div>
+<div class="card"><h2>Small countries</h2><p>The gold boxes are the magnifiers from your drawing: the circled islands are shown bigger in the box. Click a circle to zoom in on its box. Other small countries are drawn where they are on your map, a bit bigger so you can see them.</p></div>
+<div class="card"><h2>UK and exclaves</h2><p>England, Scotland, Wales and Northern Ireland are separate countries. All UK overseas territories, such as the Falklands and Gibraltar, belong to England. Military bases aren't exclaves, so Cyprus is one country.</p></div>
+</section>
+
+<script>
+{
+const PLAYERS=[['Player 1','#BAE5B7'],['Player 2','#F2A160'],['Player 3','#E5B4C7'],['Player 4','#D9153B'],['Player 5','#4DC6BF']];
+let cur=0;const owner=new Map();
+const NS='http://www.w3.org/2000/svg';
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+$('players').innerHTML=PLAYERS.map((p,i)=>`<button class="chip" data-p="${i}" aria-pressed="${i===0}"><i style="background:${p[1]}"></i><b>${p[0]}</b></button>`).join('');
+$('players').addEventListener('click',e=>{const b=e.target.closest('.chip');if(!b)return;cur=+b.dataset.p;document.querySelectorAll('.chip').forEach(c=>c.setAttribute('aria-pressed',c===b))});
+const frame=$('frame'),tip=$('tip');
+let svg,vb,full,byName=new Map();
+function setVB(){svg.setAttribute('viewBox',vb.join(' '))}
+function paint(name){const col=owner.has(name)?PLAYERS[owner.get(name)][1]:'#fff';(byName.get(name)||[]).forEach(el=>el.style.fill=col);tally()}
+function tally(){const n=PLAYERS.map(()=>0);owner.forEach(v=>n[v]++);$('tally').innerHTML=PLAYERS.map((p,i)=>`<div class="row"><i style="background:${p[1]}"></i><span>${p[0]}</span><b>${n[i]}</b></div>`).join('')}
+function claim(name){if(owner.get(name)===cur)owner.delete(name);else owner.set(name,cur);paint(name)}
+fetch('board.json').then(r=>r.json()).then(B=>{
+ $('loading').remove();
+ full=B.view;vb=full.slice();frame.style.setProperty('--ar',full[2]/full[3]);
+ svg=document.createElementNS(NS,'svg');svg.setAttribute('role','img');svg.setAttribute('aria-label','World map game board');
+ let h=`<rect width="${B.W}" height="${B.H}" fill="#00A8FF"/><path d="${B.sea}" fill="none" stroke="#000" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke" pointer-events="none"/>`;
+ h+=B.frames.map(d=>`<path d="${d}" fill="#B89D33" fill-rule="evenodd" stroke="#000" stroke-width="1.6" stroke-linejoin="round" vector-effect="non-scaling-stroke" pointer-events="none"/>`).join('')+`<path d="${B.deco}" fill="#000" pointer-events="none"/><path d="${B.decoL}" fill="none" stroke="#000" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke" pointer-events="none"/>`;
+ h+=B.lenses.map(l=>`<path class="lens" data-box="${l.box.join(' ')}" d="${l.d}" fill="#fff" fill-opacity="0" stroke="none"/>`).join('');
+ h+=B.countries.map(c=>`<path class="cty" data-n="${esc(c.n)}" d="${c.d}" fill-rule="evenodd" stroke="#000" stroke-width="1.6" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>`).join('');
+ svg.innerHTML=h;frame.prepend(svg);setVB();
+ svg.querySelectorAll('[data-n]').forEach(el=>{const n=el.dataset.n,t=el;if(!byName.has(n))byName.set(n,[]);byName.get(n).push(t)});
+ $('names').innerHTML=[...byName.keys()].sort().map(n=>`<option value="${esc(n)}">`).join('');
+ tally();
+ // pan, zoom, click
+ const pts=new Map();let moved=false,start=null,pinch=null;
+ const toSvg=(cx,cy)=>{const r=svg.getBoundingClientRect();return[vb[0]+(cx-r.left)/r.width*vb[2],vb[1]+(cy-r.top)/r.height*vb[3]]};
+ const clamp=()=>{vb[2]=Math.min(full[2],Math.max(full[2]/14,vb[2]));vb[3]=vb[2]*full[3]/full[2];vb[0]=Math.min(full[0]+full[2]-vb[2],Math.max(full[0],vb[0]));vb[1]=Math.min(full[1]+full[3]-vb[3],Math.max(full[1],vb[1]))};
+ const zoomAt=(f,cx,cy)=>{const[x,y]=toSvg(cx,cy);const nw=Math.min(full[2],Math.max(full[2]/14,vb[2]*f));const k=nw/vb[2];vb[0]=x-(x-vb[0])*k;vb[1]=y-(y-vb[1])*k;vb[2]=nw;clamp();setVB()};
+ svg.addEventListener('wheel',e=>{e.preventDefault();zoomAt(e.deltaY>0?1.2:1/1.2,e.clientX,e.clientY)},{passive:false});
+ svg.addEventListener('pointerdown',e=>{svg.setPointerCapture(e.pointerId);pts.set(e.pointerId,[e.clientX,e.clientY]);moved=false;start={x:e.clientX,y:e.clientY,vb:vb.slice(),target:e.target};if(pts.size===2){const[a,b]=[...pts.values()];pinch={d:Math.hypot(a[0]-b[0],a[1]-b[1]),vb:vb.slice()}}});
+ svg.addEventListener('pointermove',e=>{
+  const r=svg.getBoundingClientRect();
+  const t=e.target.closest('[data-n]');
+  const ln=e.target.closest('.lens');if(ln&&!pts.size){tip.textContent='Zoom in on these islands';tip.style.display='block';tip.style.left=(e.clientX-frame.getBoundingClientRect().left)+'px';tip.style.top=(e.clientY-frame.getBoundingClientRect().top)+'px'}else if(t&&!pts.size){tip.textContent=t.dataset.n+(owner.has(t.dataset.n)?' · '+PLAYERS[owner.get(t.dataset.n)][0]:'');tip.style.display='block';tip.style.left=(e.clientX-frame.getBoundingClientRect().left)+'px';tip.style.top=(e.clientY-frame.getBoundingClientRect().top)+'px'}else if(!pts.size)tip.style.display='none';
+  if(!pts.has(e.pointerId))return;pts.set(e.pointerId,[e.clientX,e.clientY]);
+  if(pts.size===2&&pinch){const[a,b]=[...pts.values()];const d=Math.hypot(a[0]-b[0],a[1]-b[1]);vb=pinch.vb.slice();zoomAt(pinch.d/d,(a[0]+b[0])/2,(a[1]+b[1])/2);moved=true;return}
+  const dx=e.clientX-start.x,dy=e.clientY-start.y;if(Math.hypot(dx,dy)>5)moved=true;
+  if(moved){svg.classList.add('drag');vb[0]=start.vb[0]-dx/r.width*vb[2];vb[1]=start.vb[1]-dy/r.height*vb[3];clamp();setVB()}});
+ const end=e=>{pts.delete(e.pointerId);if(pts.size<2)pinch=null;svg.classList.remove('drag');
+  if(!moved&&e.type==='pointerup'){const t=start&&start.target.closest&&start.target.closest('[data-n]');if(t)claim(t.dataset.n);const l=start&&start.target.closest&&start.target.closest('.lens');if(l){const[x,y,x1,y1]=l.dataset.box.split(' ').map(Number);fitBox(x,y,x1,y1,1.25)}}};
+ svg.addEventListener('pointerup',end);svg.addEventListener('pointercancel',end);
+ svg.addEventListener('pointerleave',()=>{if(!pts.size)tip.style.display='none'});
+ function fitBox(x0,y0,x1,y1,pad){const ar=full[3]/full[2];let w=Math.max(x1-x0,(y1-y0)/ar)*pad;vb=[(x0+x1)/2-w/2,(y0+y1)/2-w*ar/2,w,w*ar];clamp();setVB()}
+ const mid=()=>{const r=svg.getBoundingClientRect();return[r.left+r.width/2,r.top+r.height/2]};
+ $('zin').onclick=()=>zoomAt(1/1.5,...mid());$('zout').onclick=()=>zoomAt(1.5,...mid());$('zreset').onclick=()=>{vb=full.slice();setVB()};
+ $('clear').onclick=()=>{const ns=[...owner.keys()];owner.clear();ns.forEach(paint)};
+ $('q').addEventListener('change',e=>{const els=byName.get(e.target.value);if(!els)return;
+  let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;els.forEach(el=>{const b=el.getBBox();x0=Math.min(x0,b.x);y0=Math.min(y0,b.y);x1=Math.max(x1,b.x+b.width);y1=Math.max(y1,b.y+b.height)});
+  const w=Math.max(x1-x0,full[2]/12)*1.8;vb=[(x0+x1)/2-w/2,(y0+y1)/2-w*full[3]/full[2]/2,w,w*full[3]/full[2]];clamp();setVB();
+  els.forEach(el=>{el.classList.remove('flash');void el.getBBox();el.classList.add('flash')})});
+}).catch(()=>{$('loading').textContent='The board could not load. Reload the page to try again.'});
+}
+</script>
+</body>
+</html>

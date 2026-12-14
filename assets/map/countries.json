@@ -1,0 +1,4050 @@
+{
+ "countries": [
+  {
+   "code": "ALB",
+   "name": "Albania"
+  },
+  {
+   "code": "AND",
+   "name": "Andorra"
+  },
+  {
+   "code": "AUT",
+   "name": "Austria"
+  },
+  {
+   "code": "BLR",
+   "name": "Belarus"
+  },
+  {
+   "code": "BEL",
+   "name": "Belgium"
+  },
+  {
+   "code": "BIH",
+   "name": "Bosnia and Herzegovina"
+  },
+  {
+   "code": "BGR",
+   "name": "Bulgaria"
+  },
+  {
+   "code": "HRV",
+   "name": "Croatia"
+  },
+  {
+   "code": "CZE",
+   "name": "Czech Republic"
+  },
+  {
+   "code": "DNK",
+   "name": "Denmark"
+  },
+  {
+   "code": "EST",
+   "name": "Estonia"
+  },
+  {
+   "code": "FIN",
+   "name": "Finland"
+  },
+  {
+   "code": "FRA",
+   "name": "France"
+  },
+  {
+   "code": "DEU",
+   "name": "Germany"
+  },
+  {
+   "code": "GRC",
+   "name": "Greece"
+  },
+  {
+   "code": "HUN",
+   "name": "Hungary"
+  },
+  {
+   "code": "ISL",
+   "name": "Iceland"
+  },
+  {
+   "code": "IRL",
+   "name": "Ireland"
+  },
+  {
+   "code": "ITA",
+   "name": "Italy"
+  },
+  {
+   "code": "XKX",
+   "name": "Kosovo"
+  },
+  {
+   "code": "LVA",
+   "name": "Latvia"
+  },
+  {
+   "code": "LIE",
+   "name": "Liechtenstein"
+  },
+  {
+   "code": "LTU",
+   "name": "Lithuania"
+  },
+  {
+   "code": "LUX",
+   "name": "Luxembourg"
+  },
+  {
+   "code": "MLT",
+   "name": "Malta"
+  },
+  {
+   "code": "MDA",
+   "name": "Moldova"
+  },
+  {
+   "code": "MCO",
+   "name": "Monaco"
+  },
+  {
+   "code": "MNE",
+   "name": "Montenegro"
+  },
+  {
+   "code": "NLD",
+   "name": "Netherlands"
+  },
+  {
+   "code": "MKD",
+   "name": "North Macedonia"
+  },
+  {
+   "code": "NOR",
+   "name": "Norway"
+  },
+  {
+   "code": "POL",
+   "name": "Poland"
+  },
+  {
+   "code": "PRT",
+   "name": "Portugal"
+  },
+  {
+   "code": "ROU",
+   "name": "Romania"
+  },
+  {
+   "code": "RUS",
+   "name": "Russia"
+  },
+  {
+   "code": "SMR",
+   "name": "San Marino"
+  },
+  {
+   "code": "SRB",
+   "name": "Serbia"
+  },
+  {
+   "code": "SVK",
+   "name": "Slovakia"
+  },
+  {
+   "code": "SVN",
+   "name": "Slovenia"
+  },
+  {
+   "code": "ESP",
+   "name": "Spain"
+  },
+  {
+   "code": "SWE",
+   "name": "Sweden"
+  },
+  {
+   "code": "CHE",
+   "name": "Switzerland"
+  },
+  {
+   "code": "UKR",
+   "name": "Ukraine"
+  },
+  {
+   "code": "VAT",
+   "name": "Vatican City"
+  },
+  {
+   "code": "AFG",
+   "name": "Afghanistan"
+  },
+  {
+   "code": "ARM",
+   "name": "Armenia"
+  },
+  {
+   "code": "AZE",
+   "name": "Azerbaijan"
+  },
+  {
+   "code": "BHR",
+   "name": "Bahrain"
+  },
+  {
+   "code": "BGD",
+   "name": "Bangladesh"
+  },
+  {
+   "code": "BTN",
+   "name": "Bhutan"
+  },
+  {
+   "code": "BRN",
+   "name": "Brunei"
+  },
+  {
+   "code": "KHM",
+   "name": "Cambodia"
+  },
+  {
+   "code": "CHN",
+   "name": "China"
+  },
+  {
+   "code": "CYP",
+   "name": "Cyprus"
+  },
+  {
+   "code": "TLS",
+   "name": "East Timor"
+  },
+  {
+   "code": "GEO",
+   "name": "Georgia"
+  },
+  {
+   "code": "IND",
+   "name": "India"
+  },
+  {
+   "code": "IDN",
+   "name": "Indonesia"
+  },
+  {
+   "code": "IRN",
+   "name": "Iran"
+  },
+  {
+   "code": "IRQ",
+   "name": "Iraq"
+  },
+  {
+   "code": "ISR",
+   "name": "Israel"
+  },
+  {
+   "code": "JPN",
+   "name": "Japan"
+  },
+  {
+   "code": "JOR",
+   "name": "Jordan"
+  },
+  {
+   "code": "KAZ",
+   "name": "Kazakhstan"
+  },
+  {
+   "code": "KWT",
+   "name": "Kuwait"
+  },
+  {
+   "code": "KGZ",
+   "name": "Kyrgyzstan"
+  },
+  {
+   "code": "LAO",
+   "name": "Laos"
+  },
+  {
+   "code": "LBN",
+   "name": "Lebanon"
+  },
+  {
+   "code": "MYS",
+   "name": "Malaysia"
+  },
+  {
+   "code": "MDV",
+   "name": "Maldives"
+  },
+  {
+   "code": "MNG",
+   "name": "Mongolia"
+  },
+  {
+   "code": "MMR",
+   "name": "Myanmar"
+  },
+  {
+   "code": "NPL",
+   "name": "Nepal"
+  },
+  {
+   "code": "PRK",
+   "name": "North Korea"
+  },
+  {
+   "code": "OMN",
+   "name": "Oman"
+  },
+  {
+   "code": "PAK",
+   "name": "Pakistan"
+  },
+  {
+   "code": "PHL",
+   "name": "Philippines"
+  },
+  {
+   "code": "QAT",
+   "name": "Qatar"
+  },
+  {
+   "code": "SAU",
+   "name": "Saudi Arabia"
+  },
+  {
+   "code": "SGP",
+   "name": "Singapore"
+  },
+  {
+   "code": "KOR",
+   "name": "South Korea"
+  },
+  {
+   "code": "LKA",
+   "name": "Sri Lanka"
+  },
+  {
+   "code": "SYR",
+   "name": "Syria"
+  },
+  {
+   "code": "TWN",
+   "name": "Taiwan"
+  },
+  {
+   "code": "TJK",
+   "name": "Tajikistan"
+  },
+  {
+   "code": "THA",
+   "name": "Thailand"
+  },
+  {
+   "code": "TUR",
+   "name": "Turkey"
+  },
+  {
+   "code": "TKM",
+   "name": "Turkmenistan"
+  },
+  {
+   "code": "ARE",
+   "name": "United Arab Emirates"
+  },
+  {
+   "code": "UZB",
+   "name": "Uzbekistan"
+  },
+  {
+   "code": "VNM",
+   "name": "Vietnam"
+  },
+  {
+   "code": "YEM",
+   "name": "Yemen"
+  },
+  {
+   "code": "DZA",
+   "name": "Algeria"
+  },
+  {
+   "code": "AGO",
+   "name": "Angola"
+  },
+  {
+   "code": "BEN",
+   "name": "Benin"
+  },
+  {
+   "code": "BWA",
+   "name": "Botswana"
+  },
+  {
+   "code": "BFA",
+   "name": "Burkina Faso"
+  },
+  {
+   "code": "BDI",
+   "name": "Burundi"
+  },
+  {
+   "code": "CMR",
+   "name": "Cameroon"
+  },
+  {
+   "code": "CPV",
+   "name": "Cape Verde"
+  },
+  {
+   "code": "CAF",
+   "name": "Central African Republic"
+  },
+  {
+   "code": "TCD",
+   "name": "Chad"
+  },
+  {
+   "code": "COM",
+   "name": "Comoros"
+  },
+  {
+   "code": "COD",
+   "name": "Democratic Republic of the Congo"
+  },
+  {
+   "code": "DJI",
+   "name": "Djibouti"
+  },
+  {
+   "code": "EGY",
+   "name": "Egypt"
+  },
+  {
+   "code": "GNQ",
+   "name": "Equatorial Guinea"
+  },
+  {
+   "code": "ERI",
+   "name": "Eritrea"
+  },
+  {
+   "code": "SWZ",
+   "name": "Eswatini"
+  },
+  {
+   "code": "ETH",
+   "name": "Ethiopia"
+  },
+  {
+   "code": "GAB",
+   "name": "Gabon"
+  },
+  {
+   "code": "GMB",
+   "name": "Gambia"
+  },
+  {
+   "code": "GHA",
+   "name": "Ghana"
+  },
+  {
+   "code": "GIN",
+   "name": "Guinea"
+  },
+  {
+   "code": "GNB",
+   "name": "Guinea-Bissau"
+  },
+  {
+   "code": "CIV",
+   "name": "Ivory Coast"
+  },
+  {
+   "code": "KEN",
+   "name": "Kenya"
+  },
+  {
+   "code": "LSO",
+   "name": "Lesotho"
+  },
+  {
+   "code": "LBR",
+   "name": "Liberia"
+  },
+  {
+   "code": "LBY",
+   "name": "Libya"
+  },
+  {
+   "code": "MDG",
+   "name": "Madagascar"
+  },
+  {
+   "code": "MWI",
+   "name": "Malawi"
+  },
+  {
+   "code": "MLI",
+   "name": "Mali"
+  },
+  {
+   "code": "MRT",
+   "name": "Mauritania"
+  },
+  {
+   "code": "MUS",
+   "name": "Mauritius"
+  },
+  {
+   "code": "MAR",
+   "name": "Morocco"
+  },
+  {
+   "code": "MOZ",
+   "name": "Mozambique"
+  },
+  {
+   "code": "NAM",
+   "name": "Namibia"
+  },
+  {
+   "code": "NER",
+   "name": "Niger"
+  },
+  {
+   "code": "NGA",
+   "name": "Nigeria"
+  },
+  {
+   "code": "COG",
+   "name": "Republic of the Congo"
+  },
+  {
+   "code": "RWA",
+   "name": "Rwanda"
+  },
+  {
+   "code": "STP",
+   "name": "São Tomé and Príncipe"
+  },
+  {
+   "code": "SEN",
+   "name": "Senegal"
+  },
+  {
+   "code": "SYC",
+   "name": "Seychelles"
+  },
+  {
+   "code": "SLE",
+   "name": "Sierra Leone"
+  },
+  {
+   "code": "SOM",
+   "name": "Somalia"
+  },
+  {
+   "code": "ZAF",
+   "name": "South Africa"
+  },
+  {
+   "code": "SSD",
+   "name": "South Sudan"
+  },
+  {
+   "code": "SDN",
+   "name": "Sudan"
+  },
+  {
+   "code": "TZA",
+   "name": "Tanzania"
+  },
+  {
+   "code": "TGO",
+   "name": "Togo"
+  },
+  {
+   "code": "TUN",
+   "name": "Tunisia"
+  },
+  {
+   "code": "UGA",
+   "name": "Uganda"
+  },
+  {
+   "code": "ZMB",
+   "name": "Zambia"
+  },
+  {
+   "code": "ZWE",
+   "name": "Zimbabwe"
+  },
+  {
+   "code": "ATG",
+   "name": "Antigua and Barbuda"
+  },
+  {
+   "code": "BHS",
+   "name": "Bahamas"
+  },
+  {
+   "code": "BRB",
+   "name": "Barbados"
+  },
+  {
+   "code": "BLZ",
+   "name": "Belize"
+  },
+  {
+   "code": "CAN",
+   "name": "Canada"
+  },
+  {
+   "code": "CRI",
+   "name": "Costa Rica"
+  },
+  {
+   "code": "CUB",
+   "name": "Cuba"
+  },
+  {
+   "code": "DMA",
+   "name": "Dominica"
+  },
+  {
+   "code": "DOM",
+   "name": "Dominican Republic"
+  },
+  {
+   "code": "SLV",
+   "name": "El Salvador"
+  },
+  {
+   "code": "GRD",
+   "name": "Grenada"
+  },
+  {
+   "code": "GTM",
+   "name": "Guatemala"
+  },
+  {
+   "code": "HTI",
+   "name": "Haiti"
+  },
+  {
+   "code": "HND",
+   "name": "Honduras"
+  },
+  {
+   "code": "JAM",
+   "name": "Jamaica"
+  },
+  {
+   "code": "MEX",
+   "name": "Mexico"
+  },
+  {
+   "code": "NIC",
+   "name": "Nicaragua"
+  },
+  {
+   "code": "PAN",
+   "name": "Panama"
+  },
+  {
+   "code": "KNA",
+   "name": "Saint Kitts and Nevis"
+  },
+  {
+   "code": "LCA",
+   "name": "Saint Lucia"
+  },
+  {
+   "code": "VCT",
+   "name": "Saint Vincent and the Grenadines"
+  },
+  {
+   "code": "TTO",
+   "name": "Trinidad and Tobago"
+  },
+  {
+   "code": "USA",
+   "name": "United States"
+  },
+  {
+   "code": "ARG",
+   "name": "Argentina"
+  },
+  {
+   "code": "BOL",
+   "name": "Bolivia"
+  },
+  {
+   "code": "BRA",
+   "name": "Brazil"
+  },
+  {
+   "code": "CHL",
+   "name": "Chile"
+  },
+  {
+   "code": "COL",
+   "name": "Colombia"
+  },
+  {
+   "code": "ECU",
+   "name": "Ecuador"
+  },
+  {
+   "code": "GUY",
+   "name": "Guyana"
+  },
+  {
+   "code": "PRY",
+   "name": "Paraguay"
+  },
+  {
+   "code": "PER",
+   "name": "Peru"
+  },
+  {
+   "code": "SUR",
+   "name": "Suriname"
+  },
+  {
+   "code": "URY",
+   "name": "Uruguay"
+  },
+  {
+   "code": "VEN",
+   "name": "Venezuela"
+  },
+  {
+   "code": "AUS",
+   "name": "Australia"
+  },
+  {
+   "code": "FSM",
+   "name": "Federated States of Micronesia"
+  },
+  {
+   "code": "FJI",
+   "name": "Fiji"
+  },
+  {
+   "code": "KIR",
+   "name": "Kiribati"
+  },
+  {
+   "code": "MHL",
+   "name": "Marshall Islands"
+  },
+  {
+   "code": "NRU",
+   "name": "Nauru"
+  },
+  {
+   "code": "NZL",
+   "name": "New Zealand"
+  },
+  {
+   "code": "PLW",
+   "name": "Palau"
+  },
+  {
+   "code": "PNG",
+   "name": "Papua New Guinea"
+  },
+  {
+   "code": "WSM",
+   "name": "Samoa"
+  },
+  {
+   "code": "SLB",
+   "name": "Solomon Islands"
+  },
+  {
+   "code": "TON",
+   "name": "Tonga"
+  },
+  {
+   "code": "TUV",
+   "name": "Tuvalu"
+  },
+  {
+   "code": "VUT",
+   "name": "Vanuatu"
+  },
+  {
+   "code": "PSE",
+   "name": "Palestine"
+  },
+  {
+   "code": "ENG",
+   "name": "England"
+  },
+  {
+   "code": "SCT",
+   "name": "Scotland"
+  },
+  {
+   "code": "WLS",
+   "name": "Wales"
+  },
+  {
+   "code": "NIR",
+   "name": "Northern Ireland"
+  }
+ ],
+ "neighbours": {
+  "ALB": [
+   "GRC",
+   "MKD",
+   "MNE",
+   "XKX"
+  ],
+  "AND": [
+   "ESP",
+   "FRA"
+  ],
+  "AUT": [
+   "CHE",
+   "CZE",
+   "DEU",
+   "HUN",
+   "ITA",
+   "LIE",
+   "SVK",
+   "SVN"
+  ],
+  "BLR": [
+   "LTU",
+   "LVA",
+   "POL",
+   "RUS",
+   "UKR"
+  ],
+  "BEL": [
+   "DEU",
+   "FRA",
+   "LUX",
+   "NLD"
+  ],
+  "BIH": [
+   "HRV",
+   "MNE",
+   "SRB"
+  ],
+  "BGR": [
+   "GRC",
+   "MKD",
+   "ROU",
+   "SRB",
+   "TUR"
+  ],
+  "HRV": [
+   "BIH",
+   "HUN",
+   "MNE",
+   "SRB",
+   "SVN"
+  ],
+  "CZE": [
+   "AUT",
+   "DEU",
+   "POL",
+   "SVK"
+  ],
+  "DNK": [
+   "CAN",
+   "DEU",
+   "NOR",
+   "SWE"
+  ],
+  "EST": [
+   "LVA",
+   "RUS"
+  ],
+  "FIN": [
+   "NOR",
+   "RUS",
+   "SWE"
+  ],
+  "FRA": [
+   "AND",
+   "ATG",
+   "BEL",
+   "BRA",
+   "CHE",
+   "DEU",
+   "DMA",
+   "ENG",
+   "ESP",
+   "ITA",
+   "LCA",
+   "LUX",
+   "MCO",
+   "MDG",
+   "MUS",
+   "SUR",
+   "VUT"
+  ],
+  "DEU": [
+   "AUT",
+   "BEL",
+   "CHE",
+   "CZE",
+   "DNK",
+   "FRA",
+   "LUX",
+   "NLD",
+   "POL"
+  ],
+  "GRC": [
+   "ALB",
+   "BGR",
+   "CYP",
+   "MKD",
+   "TUR"
+  ],
+  "HUN": [
+   "AUT",
+   "HRV",
+   "ROU",
+   "SRB",
+   "SVK",
+   "SVN",
+   "UKR"
+  ],
+  "ISL": [
+   "IRL",
+   "NOR",
+   "SCT"
+  ],
+  "IRL": [
+   "ISL",
+   "NIR",
+   "NOR",
+   "SCT",
+   "WLS"
+  ],
+  "ITA": [
+   "AUT",
+   "CHE",
+   "FRA",
+   "MLT",
+   "SMR",
+   "SVN",
+   "TUN",
+   "VAT"
+  ],
+  "XKX": [
+   "ALB",
+   "MKD",
+   "MNE",
+   "SRB"
+  ],
+  "LVA": [
+   "BLR",
+   "EST",
+   "LTU",
+   "RUS"
+  ],
+  "LIE": [
+   "AUT",
+   "CHE"
+  ],
+  "LTU": [
+   "BLR",
+   "LVA",
+   "POL",
+   "RUS"
+  ],
+  "LUX": [
+   "BEL",
+   "DEU",
+   "FRA"
+  ],
+  "MLT": [
+   "ITA",
+   "TUN"
+  ],
+  "MDA": [
+   "ROU",
+   "UKR"
+  ],
+  "MCO": [
+   "FRA"
+  ],
+  "MNE": [
+   "ALB",
+   "BIH",
+   "HRV",
+   "SRB",
+   "XKX"
+  ],
+  "NLD": [
+   "BEL",
+   "DEU"
+  ],
+  "MKD": [
+   "ALB",
+   "BGR",
+   "GRC",
+   "SRB",
+   "XKX"
+  ],
+  "NOR": [
+   "DNK",
+   "FIN",
+   "IRL",
+   "ISL",
+   "RUS",
+   "SCT",
+   "SWE"
+  ],
+  "POL": [
+   "BLR",
+   "CZE",
+   "DEU",
+   "LTU",
+   "RUS",
+   "SVK",
+   "UKR"
+  ],
+  "PRT": [
+   "ESP"
+  ],
+  "ROU": [
+   "BGR",
+   "HUN",
+   "MDA",
+   "SRB",
+   "UKR"
+  ],
+  "RUS": [
+   "AZE",
+   "BLR",
+   "CHN",
+   "EST",
+   "FIN",
+   "GEO",
+   "JPN",
+   "KAZ",
+   "LTU",
+   "LVA",
+   "MNG",
+   "NOR",
+   "POL",
+   "PRK",
+   "UKR",
+   "USA"
+  ],
+  "SMR": [
+   "ITA"
+  ],
+  "SRB": [
+   "BGR",
+   "BIH",
+   "HRV",
+   "HUN",
+   "MKD",
+   "MNE",
+   "ROU",
+   "XKX"
+  ],
+  "SVK": [
+   "AUT",
+   "CZE",
+   "HUN",
+   "POL",
+   "UKR"
+  ],
+  "SVN": [
+   "AUT",
+   "HRV",
+   "HUN",
+   "ITA"
+  ],
+  "ESP": [
+   "AND",
+   "FRA",
+   "MAR",
+   "PRT"
+  ],
+  "SWE": [
+   "DNK",
+   "FIN",
+   "NOR"
+  ],
+  "CHE": [
+   "AUT",
+   "DEU",
+   "FRA",
+   "ITA",
+   "LIE"
+  ],
+  "UKR": [
+   "BLR",
+   "HUN",
+   "MDA",
+   "POL",
+   "ROU",
+   "RUS",
+   "SVK"
+  ],
+  "VAT": [
+   "ITA"
+  ],
+  "AFG": [
+   "CHN",
+   "IRN",
+   "PAK",
+   "TJK",
+   "TKM",
+   "UZB"
+  ],
+  "ARM": [
+   "AZE",
+   "GEO",
+   "IRN",
+   "TUR"
+  ],
+  "AZE": [
+   "ARM",
+   "GEO",
+   "IRN",
+   "RUS",
+   "TUR"
+  ],
+  "BHR": [
+   "QAT",
+   "SAU"
+  ],
+  "BGD": [
+   "IND",
+   "MMR"
+  ],
+  "BTN": [
+   "CHN",
+   "IND"
+  ],
+  "BRN": [
+   "MYS"
+  ],
+  "KHM": [
+   "LAO",
+   "THA",
+   "VNM"
+  ],
+  "CHN": [
+   "AFG",
+   "BTN",
+   "IND",
+   "JPN",
+   "KAZ",
+   "KGZ",
+   "LAO",
+   "MMR",
+   "MNG",
+   "NPL",
+   "PAK",
+   "PRK",
+   "RUS",
+   "TJK",
+   "TWN",
+   "VNM"
+  ],
+  "CYP": [
+   "GRC",
+   "LBN",
+   "TUR"
+  ],
+  "TLS": [
+   "IDN"
+  ],
+  "GEO": [
+   "ARM",
+   "AZE",
+   "RUS",
+   "TUR"
+  ],
+  "IND": [
+   "BGD",
+   "BTN",
+   "CHN",
+   "LKA",
+   "MMR",
+   "NPL",
+   "PAK"
+  ],
+  "IDN": [
+   "MYS",
+   "PHL",
+   "PNG",
+   "TLS"
+  ],
+  "IRN": [
+   "AFG",
+   "ARM",
+   "AZE",
+   "IRQ",
+   "KWT",
+   "PAK",
+   "TKM",
+   "TUR"
+  ],
+  "IRQ": [
+   "IRN",
+   "JOR",
+   "KWT",
+   "SAU",
+   "SYR",
+   "TUR"
+  ],
+  "ISR": [
+   "EGY",
+   "JOR",
+   "LBN",
+   "PSE",
+   "SYR"
+  ],
+  "JPN": [
+   "CHN",
+   "RUS"
+  ],
+  "JOR": [
+   "EGY",
+   "IRQ",
+   "ISR",
+   "PSE",
+   "SAU",
+   "SYR"
+  ],
+  "KAZ": [
+   "CHN",
+   "KGZ",
+   "MNG",
+   "RUS",
+   "TKM",
+   "UZB"
+  ],
+  "KWT": [
+   "IRN",
+   "IRQ",
+   "SAU"
+  ],
+  "KGZ": [
+   "CHN",
+   "KAZ",
+   "TJK",
+   "UZB"
+  ],
+  "LAO": [
+   "CHN",
+   "KHM",
+   "MMR",
+   "THA",
+   "VNM"
+  ],
+  "LBN": [
+   "CYP",
+   "ISR",
+   "SYR"
+  ],
+  "MYS": [
+   "BRN",
+   "IDN",
+   "PHL",
+   "SGP",
+   "THA"
+  ],
+  "MDV": [
+   "LKA",
+   "MDG"
+  ],
+  "MNG": [
+   "CHN",
+   "KAZ",
+   "RUS"
+  ],
+  "MMR": [
+   "BGD",
+   "CHN",
+   "IND",
+   "LAO",
+   "THA"
+  ],
+  "NPL": [
+   "CHN",
+   "IND"
+  ],
+  "PRK": [
+   "CHN",
+   "KOR",
+   "RUS"
+  ],
+  "OMN": [
+   "ARE",
+   "SAU",
+   "YEM"
+  ],
+  "PAK": [
+   "AFG",
+   "CHN",
+   "IND",
+   "IRN"
+  ],
+  "PHL": [
+   "IDN",
+   "MYS",
+   "TWN"
+  ],
+  "QAT": [
+   "BHR",
+   "SAU"
+  ],
+  "SAU": [
+   "ARE",
+   "BHR",
+   "EGY",
+   "IRQ",
+   "JOR",
+   "KWT",
+   "OMN",
+   "QAT",
+   "YEM"
+  ],
+  "SGP": [
+   "MYS"
+  ],
+  "KOR": [
+   "PRK"
+  ],
+  "LKA": [
+   "IND",
+   "MDG",
+   "MDV"
+  ],
+  "SYR": [
+   "IRQ",
+   "ISR",
+   "JOR",
+   "LBN",
+   "TUR"
+  ],
+  "TWN": [
+   "CHN",
+   "PHL"
+  ],
+  "TJK": [
+   "AFG",
+   "CHN",
+   "KGZ",
+   "UZB"
+  ],
+  "THA": [
+   "KHM",
+   "LAO",
+   "MMR",
+   "MYS"
+  ],
+  "TUR": [
+   "ARM",
+   "AZE",
+   "BGR",
+   "CYP",
+   "GEO",
+   "GRC",
+   "IRN",
+   "IRQ",
+   "SYR"
+  ],
+  "TKM": [
+   "AFG",
+   "IRN",
+   "KAZ",
+   "UZB"
+  ],
+  "ARE": [
+   "OMN",
+   "SAU"
+  ],
+  "UZB": [
+   "AFG",
+   "KAZ",
+   "KGZ",
+   "TJK",
+   "TKM"
+  ],
+  "VNM": [
+   "CHN",
+   "KHM",
+   "LAO"
+  ],
+  "YEM": [
+   "DJI",
+   "OMN",
+   "SAU"
+  ],
+  "DZA": [
+   "LBY",
+   "MAR",
+   "MLI",
+   "MRT",
+   "NER",
+   "TUN"
+  ],
+  "AGO": [
+   "COD",
+   "COG",
+   "NAM",
+   "ZMB"
+  ],
+  "BEN": [
+   "BFA",
+   "NER",
+   "NGA",
+   "TGO"
+  ],
+  "BWA": [
+   "NAM",
+   "ZAF",
+   "ZMB",
+   "ZWE"
+  ],
+  "BFA": [
+   "BEN",
+   "CIV",
+   "GHA",
+   "MLI",
+   "NER",
+   "TGO"
+  ],
+  "BDI": [
+   "COD",
+   "RWA",
+   "TZA"
+  ],
+  "CMR": [
+   "CAF",
+   "COG",
+   "GAB",
+   "GNQ",
+   "NGA",
+   "STP",
+   "TCD"
+  ],
+  "CPV": [
+   "SEN"
+  ],
+  "CAF": [
+   "CMR",
+   "COD",
+   "COG",
+   "SDN",
+   "SSD",
+   "TCD"
+  ],
+  "TCD": [
+   "CAF",
+   "CMR",
+   "LBY",
+   "NER",
+   "NGA",
+   "SDN"
+  ],
+  "COM": [
+   "TZA"
+  ],
+  "COD": [
+   "AGO",
+   "BDI",
+   "CAF",
+   "COG",
+   "RWA",
+   "SSD",
+   "TZA",
+   "UGA",
+   "ZMB"
+  ],
+  "DJI": [
+   "ERI",
+   "ETH",
+   "SOM",
+   "YEM"
+  ],
+  "EGY": [
+   "ISR",
+   "JOR",
+   "LBY",
+   "PSE",
+   "SAU",
+   "SDN"
+  ],
+  "GNQ": [
+   "CMR",
+   "GAB",
+   "STP"
+  ],
+  "ERI": [
+   "DJI",
+   "ETH",
+   "SDN"
+  ],
+  "SWZ": [
+   "MOZ",
+   "ZAF"
+  ],
+  "ETH": [
+   "DJI",
+   "ERI",
+   "KEN",
+   "SDN",
+   "SOM",
+   "SSD"
+  ],
+  "GAB": [
+   "CMR",
+   "COG",
+   "GNQ"
+  ],
+  "GMB": [
+   "GNB",
+   "SEN"
+  ],
+  "GHA": [
+   "BFA",
+   "CIV",
+   "TGO"
+  ],
+  "GIN": [
+   "CIV",
+   "GNB",
+   "LBR",
+   "MLI",
+   "SEN",
+   "SLE"
+  ],
+  "GNB": [
+   "GIN",
+   "GMB",
+   "SEN"
+  ],
+  "CIV": [
+   "BFA",
+   "GHA",
+   "GIN",
+   "LBR",
+   "MLI"
+  ],
+  "KEN": [
+   "ETH",
+   "SOM",
+   "SSD",
+   "TZA",
+   "UGA"
+  ],
+  "LSO": [
+   "ZAF"
+  ],
+  "LBR": [
+   "CIV",
+   "GIN",
+   "SLE"
+  ],
+  "LBY": [
+   "DZA",
+   "EGY",
+   "NER",
+   "SDN",
+   "TCD",
+   "TUN"
+  ],
+  "MDG": [
+   "FRA",
+   "LKA",
+   "MDV",
+   "MOZ",
+   "SYC"
+  ],
+  "MWI": [
+   "MOZ",
+   "TZA",
+   "ZMB"
+  ],
+  "MLI": [
+   "BFA",
+   "CIV",
+   "DZA",
+   "GIN",
+   "MRT",
+   "NER",
+   "SEN"
+  ],
+  "MRT": [
+   "DZA",
+   "MAR",
+   "MLI",
+   "SEN"
+  ],
+  "MUS": [
+   "FRA"
+  ],
+  "MAR": [
+   "DZA",
+   "ESP",
+   "MRT"
+  ],
+  "MOZ": [
+   "MDG",
+   "MWI",
+   "SWZ",
+   "TZA",
+   "ZAF",
+   "ZMB",
+   "ZWE"
+  ],
+  "NAM": [
+   "AGO",
+   "BWA",
+   "ZAF",
+   "ZMB",
+   "ZWE"
+  ],
+  "NER": [
+   "BEN",
+   "BFA",
+   "DZA",
+   "LBY",
+   "MLI",
+   "NGA",
+   "TCD"
+  ],
+  "NGA": [
+   "BEN",
+   "CMR",
+   "NER",
+   "TCD"
+  ],
+  "COG": [
+   "AGO",
+   "CAF",
+   "CMR",
+   "COD",
+   "GAB"
+  ],
+  "RWA": [
+   "BDI",
+   "COD",
+   "TZA",
+   "UGA"
+  ],
+  "STP": [
+   "CMR",
+   "GNQ"
+  ],
+  "SEN": [
+   "CPV",
+   "GIN",
+   "GMB",
+   "GNB",
+   "MLI",
+   "MRT"
+  ],
+  "SYC": [
+   "MDG"
+  ],
+  "SLE": [
+   "GIN",
+   "LBR"
+  ],
+  "SOM": [
+   "DJI",
+   "ETH",
+   "KEN"
+  ],
+  "ZAF": [
+   "BWA",
+   "LSO",
+   "MOZ",
+   "NAM",
+   "SWZ",
+   "ZWE"
+  ],
+  "SSD": [
+   "CAF",
+   "COD",
+   "ETH",
+   "KEN",
+   "SDN",
+   "UGA"
+  ],
+  "SDN": [
+   "CAF",
+   "EGY",
+   "ERI",
+   "ETH",
+   "LBY",
+   "SSD",
+   "TCD"
+  ],
+  "TZA": [
+   "BDI",
+   "COD",
+   "COM",
+   "KEN",
+   "MOZ",
+   "MWI",
+   "RWA",
+   "UGA",
+   "ZMB"
+  ],
+  "TGO": [
+   "BEN",
+   "BFA",
+   "GHA"
+  ],
+  "TUN": [
+   "DZA",
+   "ITA",
+   "LBY",
+   "MLT"
+  ],
+  "UGA": [
+   "COD",
+   "KEN",
+   "RWA",
+   "SSD",
+   "TZA"
+  ],
+  "ZMB": [
+   "AGO",
+   "BWA",
+   "COD",
+   "MOZ",
+   "MWI",
+   "NAM",
+   "TZA",
+   "ZWE"
+  ],
+  "ZWE": [
+   "BWA",
+   "MOZ",
+   "NAM",
+   "ZAF",
+   "ZMB"
+  ],
+  "ATG": [
+   "FRA",
+   "KNA"
+  ],
+  "BHS": [
+   "CUB",
+   "USA"
+  ],
+  "BRB": [
+   "LCA",
+   "VCT"
+  ],
+  "BLZ": [
+   "GTM",
+   "HND",
+   "MEX"
+  ],
+  "CAN": [
+   "DNK",
+   "USA"
+  ],
+  "CRI": [
+   "NIC",
+   "PAN"
+  ],
+  "CUB": [
+   "BHS",
+   "HTI",
+   "JAM",
+   "MEX",
+   "USA"
+  ],
+  "DMA": [
+   "FRA"
+  ],
+  "DOM": [
+   "COL",
+   "HTI",
+   "USA"
+  ],
+  "SLV": [
+   "GTM",
+   "HND"
+  ],
+  "GRD": [
+   "TTO",
+   "VCT"
+  ],
+  "GTM": [
+   "BLZ",
+   "HND",
+   "MEX",
+   "SLV"
+  ],
+  "HTI": [
+   "CUB",
+   "DOM",
+   "JAM"
+  ],
+  "HND": [
+   "BLZ",
+   "GTM",
+   "NIC",
+   "SLV"
+  ],
+  "JAM": [
+   "CUB",
+   "HTI"
+  ],
+  "MEX": [
+   "BLZ",
+   "CUB",
+   "GTM",
+   "USA"
+  ],
+  "NIC": [
+   "CRI",
+   "HND"
+  ],
+  "PAN": [
+   "COL",
+   "CRI"
+  ],
+  "KNA": [
+   "ATG"
+  ],
+  "LCA": [
+   "BRB",
+   "FRA",
+   "VCT"
+  ],
+  "VCT": [
+   "BRB",
+   "GRD",
+   "LCA"
+  ],
+  "TTO": [
+   "GRD",
+   "GUY"
+  ],
+  "USA": [
+   "BHS",
+   "CAN",
+   "CUB",
+   "DOM",
+   "MEX",
+   "RUS"
+  ],
+  "ARG": [
+   "BOL",
+   "BRA",
+   "CHL",
+   "PRY",
+   "URY"
+  ],
+  "BOL": [
+   "ARG",
+   "BRA",
+   "CHL",
+   "PER",
+   "PRY"
+  ],
+  "BRA": [
+   "ARG",
+   "BOL",
+   "COL",
+   "FRA",
+   "GUY",
+   "PER",
+   "PRY",
+   "SUR",
+   "URY",
+   "VEN"
+  ],
+  "CHL": [
+   "ARG",
+   "BOL",
+   "PER"
+  ],
+  "COL": [
+   "BRA",
+   "DOM",
+   "ECU",
+   "PAN",
+   "PER",
+   "VEN"
+  ],
+  "ECU": [
+   "COL",
+   "PER"
+  ],
+  "GUY": [
+   "BRA",
+   "SUR",
+   "TTO",
+   "VEN"
+  ],
+  "PRY": [
+   "ARG",
+   "BOL",
+   "BRA"
+  ],
+  "PER": [
+   "BOL",
+   "BRA",
+   "CHL",
+   "COL",
+   "ECU"
+  ],
+  "SUR": [
+   "BRA",
+   "FRA",
+   "GUY"
+  ],
+  "URY": [
+   "ARG",
+   "BRA"
+  ],
+  "VEN": [
+   "BRA",
+   "COL",
+   "GUY"
+  ],
+  "AUS": [
+   "NZL",
+   "PNG"
+  ],
+  "FSM": [
+   "MHL",
+   "NRU",
+   "PLW"
+  ],
+  "FJI": [
+   "TON",
+   "TUV",
+   "VUT",
+   "WSM"
+  ],
+  "KIR": [
+   "MHL",
+   "NRU",
+   "TUV"
+  ],
+  "MHL": [
+   "FSM",
+   "KIR"
+  ],
+  "NRU": [
+   "FSM",
+   "KIR",
+   "SLB"
+  ],
+  "NZL": [
+   "AUS",
+   "TON"
+  ],
+  "PLW": [
+   "FSM"
+  ],
+  "PNG": [
+   "AUS",
+   "IDN",
+   "SLB"
+  ],
+  "WSM": [
+   "FJI",
+   "TON",
+   "TUV"
+  ],
+  "SLB": [
+   "NRU",
+   "PNG",
+   "VUT"
+  ],
+  "TON": [
+   "FJI",
+   "NZL",
+   "WSM"
+  ],
+  "TUV": [
+   "FJI",
+   "KIR",
+   "WSM"
+  ],
+  "VUT": [
+   "FJI",
+   "FRA",
+   "SLB"
+  ],
+  "PSE": [
+   "EGY",
+   "ISR",
+   "JOR"
+  ],
+  "ENG": [
+   "FRA",
+   "SCT",
+   "WLS"
+  ],
+  "SCT": [
+   "ENG",
+   "IRL",
+   "ISL",
+   "NIR",
+   "NOR"
+  ],
+  "WLS": [
+   "ENG",
+   "IRL"
+  ],
+  "NIR": [
+   "IRL",
+   "SCT"
+  ]
+ },
+ "links": [
+  {
+   "a": "AFG",
+   "b": "CHN",
+   "by": "land"
+  },
+  {
+   "a": "AFG",
+   "b": "IRN",
+   "by": "land"
+  },
+  {
+   "a": "AFG",
+   "b": "PAK",
+   "by": "land"
+  },
+  {
+   "a": "AFG",
+   "b": "TJK",
+   "by": "land"
+  },
+  {
+   "a": "AFG",
+   "b": "TKM",
+   "by": "land"
+  },
+  {
+   "a": "AFG",
+   "b": "UZB",
+   "by": "land"
+  },
+  {
+   "a": "ALB",
+   "b": "GRC",
+   "by": "land"
+  },
+  {
+   "a": "ALB",
+   "b": "XKX",
+   "by": "land"
+  },
+  {
+   "a": "ALB",
+   "b": "MNE",
+   "by": "land"
+  },
+  {
+   "a": "ALB",
+   "b": "MKD",
+   "by": "land"
+  },
+  {
+   "a": "DZA",
+   "b": "LBY",
+   "by": "land"
+  },
+  {
+   "a": "DZA",
+   "b": "MLI",
+   "by": "land"
+  },
+  {
+   "a": "DZA",
+   "b": "MRT",
+   "by": "land"
+  },
+  {
+   "a": "DZA",
+   "b": "MAR",
+   "by": "land"
+  },
+  {
+   "a": "DZA",
+   "b": "NER",
+   "by": "land"
+  },
+  {
+   "a": "DZA",
+   "b": "TUN",
+   "by": "land"
+  },
+  {
+   "a": "AND",
+   "b": "FRA",
+   "by": "land"
+  },
+  {
+   "a": "AND",
+   "b": "ESP",
+   "by": "land"
+  },
+  {
+   "a": "AGO",
+   "b": "COD",
+   "by": "land"
+  },
+  {
+   "a": "AGO",
+   "b": "NAM",
+   "by": "land"
+  },
+  {
+   "a": "AGO",
+   "b": "COG",
+   "by": "land"
+  },
+  {
+   "a": "AGO",
+   "b": "ZMB",
+   "by": "land"
+  },
+  {
+   "a": "ATG",
+   "b": "FRA",
+   "by": "sea"
+  },
+  {
+   "a": "ATG",
+   "b": "KNA",
+   "by": "sea"
+  },
+  {
+   "a": "ARG",
+   "b": "BOL",
+   "by": "land"
+  },
+  {
+   "a": "ARG",
+   "b": "BRA",
+   "by": "land"
+  },
+  {
+   "a": "ARG",
+   "b": "CHL",
+   "by": "land"
+  },
+  {
+   "a": "ARG",
+   "b": "PRY",
+   "by": "land"
+  },
+  {
+   "a": "ARG",
+   "b": "URY",
+   "by": "land"
+  },
+  {
+   "a": "ARM",
+   "b": "AZE",
+   "by": "land"
+  },
+  {
+   "a": "ARM",
+   "b": "GEO",
+   "by": "land"
+  },
+  {
+   "a": "ARM",
+   "b": "IRN",
+   "by": "land"
+  },
+  {
+   "a": "ARM",
+   "b": "TUR",
+   "by": "land"
+  },
+  {
+   "a": "AUS",
+   "b": "NZL",
+   "by": "sea"
+  },
+  {
+   "a": "AUS",
+   "b": "PNG",
+   "by": "sea"
+  },
+  {
+   "a": "AUT",
+   "b": "CZE",
+   "by": "land"
+  },
+  {
+   "a": "AUT",
+   "b": "DEU",
+   "by": "land"
+  },
+  {
+   "a": "AUT",
+   "b": "HUN",
+   "by": "land"
+  },
+  {
+   "a": "AUT",
+   "b": "ITA",
+   "by": "land"
+  },
+  {
+   "a": "AUT",
+   "b": "LIE",
+   "by": "land"
+  },
+  {
+   "a": "AUT",
+   "b": "SVK",
+   "by": "land"
+  },
+  {
+   "a": "AUT",
+   "b": "SVN",
+   "by": "land"
+  },
+  {
+   "a": "AUT",
+   "b": "CHE",
+   "by": "land"
+  },
+  {
+   "a": "AZE",
+   "b": "GEO",
+   "by": "land"
+  },
+  {
+   "a": "AZE",
+   "b": "IRN",
+   "by": "land"
+  },
+  {
+   "a": "AZE",
+   "b": "RUS",
+   "by": "land"
+  },
+  {
+   "a": "AZE",
+   "b": "TUR",
+   "by": "land"
+  },
+  {
+   "a": "BHS",
+   "b": "CUB",
+   "by": "sea"
+  },
+  {
+   "a": "BHS",
+   "b": "USA",
+   "by": "sea"
+  },
+  {
+   "a": "BHR",
+   "b": "QAT",
+   "by": "land"
+  },
+  {
+   "a": "BHR",
+   "b": "SAU",
+   "by": "land"
+  },
+  {
+   "a": "BGD",
+   "b": "IND",
+   "by": "land"
+  },
+  {
+   "a": "BGD",
+   "b": "MMR",
+   "by": "land"
+  },
+  {
+   "a": "BRB",
+   "b": "LCA",
+   "by": "sea"
+  },
+  {
+   "a": "BRB",
+   "b": "VCT",
+   "by": "sea"
+  },
+  {
+   "a": "BLR",
+   "b": "LVA",
+   "by": "land"
+  },
+  {
+   "a": "BLR",
+   "b": "LTU",
+   "by": "land"
+  },
+  {
+   "a": "BLR",
+   "b": "POL",
+   "by": "land"
+  },
+  {
+   "a": "BLR",
+   "b": "RUS",
+   "by": "land"
+  },
+  {
+   "a": "BLR",
+   "b": "UKR",
+   "by": "land"
+  },
+  {
+   "a": "BEL",
+   "b": "FRA",
+   "by": "land"
+  },
+  {
+   "a": "BEL",
+   "b": "DEU",
+   "by": "land"
+  },
+  {
+   "a": "BEL",
+   "b": "LUX",
+   "by": "land"
+  },
+  {
+   "a": "BEL",
+   "b": "NLD",
+   "by": "land"
+  },
+  {
+   "a": "BLZ",
+   "b": "GTM",
+   "by": "land"
+  },
+  {
+   "a": "BLZ",
+   "b": "HND",
+   "by": "land"
+  },
+  {
+   "a": "BLZ",
+   "b": "MEX",
+   "by": "land"
+  },
+  {
+   "a": "BEN",
+   "b": "BFA",
+   "by": "land"
+  },
+  {
+   "a": "BEN",
+   "b": "NER",
+   "by": "land"
+  },
+  {
+   "a": "BEN",
+   "b": "NGA",
+   "by": "land"
+  },
+  {
+   "a": "BEN",
+   "b": "TGO",
+   "by": "land"
+  },
+  {
+   "a": "BTN",
+   "b": "CHN",
+   "by": "land"
+  },
+  {
+   "a": "BTN",
+   "b": "IND",
+   "by": "land"
+  },
+  {
+   "a": "BOL",
+   "b": "BRA",
+   "by": "land"
+  },
+  {
+   "a": "BOL",
+   "b": "CHL",
+   "by": "land"
+  },
+  {
+   "a": "BOL",
+   "b": "PRY",
+   "by": "land"
+  },
+  {
+   "a": "BOL",
+   "b": "PER",
+   "by": "land"
+  },
+  {
+   "a": "BIH",
+   "b": "HRV",
+   "by": "land"
+  },
+  {
+   "a": "BIH",
+   "b": "MNE",
+   "by": "land"
+  },
+  {
+   "a": "BIH",
+   "b": "SRB",
+   "by": "land"
+  },
+  {
+   "a": "BWA",
+   "b": "NAM",
+   "by": "land"
+  },
+  {
+   "a": "BWA",
+   "b": "ZAF",
+   "by": "land"
+  },
+  {
+   "a": "BWA",
+   "b": "ZMB",
+   "by": "land"
+  },
+  {
+   "a": "BWA",
+   "b": "ZWE",
+   "by": "land"
+  },
+  {
+   "a": "BRA",
+   "b": "COL",
+   "by": "land"
+  },
+  {
+   "a": "BRA",
+   "b": "FRA",
+   "by": "land"
+  },
+  {
+   "a": "BRA",
+   "b": "GUY",
+   "by": "land"
+  },
+  {
+   "a": "BRA",
+   "b": "PRY",
+   "by": "land"
+  },
+  {
+   "a": "BRA",
+   "b": "PER",
+   "by": "land"
+  },
+  {
+   "a": "BRA",
+   "b": "SUR",
+   "by": "land"
+  },
+  {
+   "a": "BRA",
+   "b": "URY",
+   "by": "land"
+  },
+  {
+   "a": "BRA",
+   "b": "VEN",
+   "by": "land"
+  },
+  {
+   "a": "BRN",
+   "b": "MYS",
+   "by": "land"
+  },
+  {
+   "a": "BGR",
+   "b": "GRC",
+   "by": "land"
+  },
+  {
+   "a": "BGR",
+   "b": "MKD",
+   "by": "land"
+  },
+  {
+   "a": "BGR",
+   "b": "ROU",
+   "by": "land"
+  },
+  {
+   "a": "BGR",
+   "b": "SRB",
+   "by": "land"
+  },
+  {
+   "a": "BGR",
+   "b": "TUR",
+   "by": "land"
+  },
+  {
+   "a": "BFA",
+   "b": "GHA",
+   "by": "land"
+  },
+  {
+   "a": "BFA",
+   "b": "CIV",
+   "by": "land"
+  },
+  {
+   "a": "BFA",
+   "b": "MLI",
+   "by": "land"
+  },
+  {
+   "a": "BFA",
+   "b": "NER",
+   "by": "land"
+  },
+  {
+   "a": "BFA",
+   "b": "TGO",
+   "by": "land"
+  },
+  {
+   "a": "BDI",
+   "b": "COD",
+   "by": "land"
+  },
+  {
+   "a": "BDI",
+   "b": "RWA",
+   "by": "land"
+  },
+  {
+   "a": "BDI",
+   "b": "TZA",
+   "by": "land"
+  },
+  {
+   "a": "KHM",
+   "b": "LAO",
+   "by": "land"
+  },
+  {
+   "a": "KHM",
+   "b": "THA",
+   "by": "land"
+  },
+  {
+   "a": "KHM",
+   "b": "VNM",
+   "by": "land"
+  },
+  {
+   "a": "CMR",
+   "b": "CAF",
+   "by": "land"
+  },
+  {
+   "a": "CMR",
+   "b": "TCD",
+   "by": "land"
+  },
+  {
+   "a": "CMR",
+   "b": "GNQ",
+   "by": "land"
+  },
+  {
+   "a": "CMR",
+   "b": "GAB",
+   "by": "land"
+  },
+  {
+   "a": "CMR",
+   "b": "NGA",
+   "by": "land"
+  },
+  {
+   "a": "CMR",
+   "b": "COG",
+   "by": "land"
+  },
+  {
+   "a": "CMR",
+   "b": "STP",
+   "by": "sea"
+  },
+  {
+   "a": "CAN",
+   "b": "DNK",
+   "by": "sea"
+  },
+  {
+   "a": "CAN",
+   "b": "USA",
+   "by": "land"
+  },
+  {
+   "a": "CPV",
+   "b": "SEN",
+   "by": "sea"
+  },
+  {
+   "a": "CAF",
+   "b": "TCD",
+   "by": "land"
+  },
+  {
+   "a": "CAF",
+   "b": "COD",
+   "by": "land"
+  },
+  {
+   "a": "CAF",
+   "b": "COG",
+   "by": "land"
+  },
+  {
+   "a": "CAF",
+   "b": "SSD",
+   "by": "land"
+  },
+  {
+   "a": "CAF",
+   "b": "SDN",
+   "by": "land"
+  },
+  {
+   "a": "TCD",
+   "b": "LBY",
+   "by": "land"
+  },
+  {
+   "a": "TCD",
+   "b": "NER",
+   "by": "land"
+  },
+  {
+   "a": "TCD",
+   "b": "NGA",
+   "by": "land"
+  },
+  {
+   "a": "TCD",
+   "b": "SDN",
+   "by": "land"
+  },
+  {
+   "a": "CHL",
+   "b": "PER",
+   "by": "land"
+  },
+  {
+   "a": "CHN",
+   "b": "IND",
+   "by": "land"
+  },
+  {
+   "a": "CHN",
+   "b": "JPN",
+   "by": "sea"
+  },
+  {
+   "a": "CHN",
+   "b": "KAZ",
+   "by": "land"
+  },
+  {
+   "a": "CHN",
+   "b": "KGZ",
+   "by": "land"
+  },
+  {
+   "a": "CHN",
+   "b": "LAO",
+   "by": "land"
+  },
+  {
+   "a": "CHN",
+   "b": "MNG",
+   "by": "land"
+  },
+  {
+   "a": "CHN",
+   "b": "MMR",
+   "by": "land"
+  },
+  {
+   "a": "CHN",
+   "b": "NPL",
+   "by": "land"
+  },
+  {
+   "a": "CHN",
+   "b": "PRK",
+   "by": "land"
+  },
+  {
+   "a": "CHN",
+   "b": "PAK",
+   "by": "land"
+  },
+  {
+   "a": "CHN",
+   "b": "RUS",
+   "by": "land"
+  },
+  {
+   "a": "CHN",
+   "b": "TWN",
+   "by": "sea"
+  },
+  {
+   "a": "CHN",
+   "b": "TJK",
+   "by": "land"
+  },
+  {
+   "a": "CHN",
+   "b": "VNM",
+   "by": "land"
+  },
+  {
+   "a": "COL",
+   "b": "DOM",
+   "by": "sea"
+  },
+  {
+   "a": "COL",
+   "b": "ECU",
+   "by": "land"
+  },
+  {
+   "a": "COL",
+   "b": "PAN",
+   "by": "land"
+  },
+  {
+   "a": "COL",
+   "b": "PER",
+   "by": "land"
+  },
+  {
+   "a": "COL",
+   "b": "VEN",
+   "by": "land"
+  },
+  {
+   "a": "COM",
+   "b": "TZA",
+   "by": "sea"
+  },
+  {
+   "a": "CRI",
+   "b": "NIC",
+   "by": "land"
+  },
+  {
+   "a": "CRI",
+   "b": "PAN",
+   "by": "land"
+  },
+  {
+   "a": "HRV",
+   "b": "HUN",
+   "by": "land"
+  },
+  {
+   "a": "HRV",
+   "b": "MNE",
+   "by": "land"
+  },
+  {
+   "a": "HRV",
+   "b": "SRB",
+   "by": "land"
+  },
+  {
+   "a": "HRV",
+   "b": "SVN",
+   "by": "land"
+  },
+  {
+   "a": "CUB",
+   "b": "HTI",
+   "by": "sea"
+  },
+  {
+   "a": "CUB",
+   "b": "JAM",
+   "by": "sea"
+  },
+  {
+   "a": "CUB",
+   "b": "MEX",
+   "by": "sea"
+  },
+  {
+   "a": "CUB",
+   "b": "USA",
+   "by": "sea"
+  },
+  {
+   "a": "CYP",
+   "b": "GRC",
+   "by": "sea"
+  },
+  {
+   "a": "CYP",
+   "b": "LBN",
+   "by": "sea"
+  },
+  {
+   "a": "CYP",
+   "b": "TUR",
+   "by": "sea"
+  },
+  {
+   "a": "CZE",
+   "b": "DEU",
+   "by": "land"
+  },
+  {
+   "a": "CZE",
+   "b": "POL",
+   "by": "land"
+  },
+  {
+   "a": "CZE",
+   "b": "SVK",
+   "by": "land"
+  },
+  {
+   "a": "COD",
+   "b": "COG",
+   "by": "land"
+  },
+  {
+   "a": "COD",
+   "b": "RWA",
+   "by": "land"
+  },
+  {
+   "a": "COD",
+   "b": "SSD",
+   "by": "land"
+  },
+  {
+   "a": "COD",
+   "b": "TZA",
+   "by": "land"
+  },
+  {
+   "a": "COD",
+   "b": "UGA",
+   "by": "land"
+  },
+  {
+   "a": "COD",
+   "b": "ZMB",
+   "by": "land"
+  },
+  {
+   "a": "DNK",
+   "b": "DEU",
+   "by": "land"
+  },
+  {
+   "a": "DNK",
+   "b": "NOR",
+   "by": "sea"
+  },
+  {
+   "a": "DNK",
+   "b": "SWE",
+   "by": "sea"
+  },
+  {
+   "a": "DJI",
+   "b": "ERI",
+   "by": "land"
+  },
+  {
+   "a": "DJI",
+   "b": "ETH",
+   "by": "land"
+  },
+  {
+   "a": "DJI",
+   "b": "SOM",
+   "by": "land"
+  },
+  {
+   "a": "DJI",
+   "b": "YEM",
+   "by": "sea"
+  },
+  {
+   "a": "DMA",
+   "b": "FRA",
+   "by": "sea"
+  },
+  {
+   "a": "DOM",
+   "b": "HTI",
+   "by": "land"
+  },
+  {
+   "a": "DOM",
+   "b": "USA",
+   "by": "sea"
+  },
+  {
+   "a": "TLS",
+   "b": "IDN",
+   "by": "land"
+  },
+  {
+   "a": "ECU",
+   "b": "PER",
+   "by": "land"
+  },
+  {
+   "a": "EGY",
+   "b": "ISR",
+   "by": "land"
+  },
+  {
+   "a": "EGY",
+   "b": "JOR",
+   "by": "land"
+  },
+  {
+   "a": "EGY",
+   "b": "LBY",
+   "by": "land"
+  },
+  {
+   "a": "EGY",
+   "b": "PSE",
+   "by": "land"
+  },
+  {
+   "a": "EGY",
+   "b": "SAU",
+   "by": "land"
+  },
+  {
+   "a": "EGY",
+   "b": "SDN",
+   "by": "land"
+  },
+  {
+   "a": "SLV",
+   "b": "GTM",
+   "by": "land"
+  },
+  {
+   "a": "SLV",
+   "b": "HND",
+   "by": "land"
+  },
+  {
+   "a": "ENG",
+   "b": "FRA",
+   "by": "sea"
+  },
+  {
+   "a": "ENG",
+   "b": "SCT",
+   "by": "land"
+  },
+  {
+   "a": "ENG",
+   "b": "WLS",
+   "by": "land"
+  },
+  {
+   "a": "GNQ",
+   "b": "GAB",
+   "by": "land"
+  },
+  {
+   "a": "GNQ",
+   "b": "STP",
+   "by": "sea"
+  },
+  {
+   "a": "ERI",
+   "b": "ETH",
+   "by": "land"
+  },
+  {
+   "a": "ERI",
+   "b": "SDN",
+   "by": "land"
+  },
+  {
+   "a": "EST",
+   "b": "LVA",
+   "by": "land"
+  },
+  {
+   "a": "EST",
+   "b": "RUS",
+   "by": "land"
+  },
+  {
+   "a": "SWZ",
+   "b": "MOZ",
+   "by": "land"
+  },
+  {
+   "a": "SWZ",
+   "b": "ZAF",
+   "by": "land"
+  },
+  {
+   "a": "ETH",
+   "b": "KEN",
+   "by": "land"
+  },
+  {
+   "a": "ETH",
+   "b": "SOM",
+   "by": "land"
+  },
+  {
+   "a": "ETH",
+   "b": "SSD",
+   "by": "land"
+  },
+  {
+   "a": "ETH",
+   "b": "SDN",
+   "by": "land"
+  },
+  {
+   "a": "FSM",
+   "b": "MHL",
+   "by": "sea"
+  },
+  {
+   "a": "FSM",
+   "b": "NRU",
+   "by": "sea"
+  },
+  {
+   "a": "FSM",
+   "b": "PLW",
+   "by": "sea"
+  },
+  {
+   "a": "FJI",
+   "b": "WSM",
+   "by": "sea"
+  },
+  {
+   "a": "FJI",
+   "b": "TON",
+   "by": "sea"
+  },
+  {
+   "a": "FJI",
+   "b": "TUV",
+   "by": "sea"
+  },
+  {
+   "a": "FJI",
+   "b": "VUT",
+   "by": "sea"
+  },
+  {
+   "a": "FIN",
+   "b": "NOR",
+   "by": "land"
+  },
+  {
+   "a": "FIN",
+   "b": "RUS",
+   "by": "land"
+  },
+  {
+   "a": "FIN",
+   "b": "SWE",
+   "by": "land"
+  },
+  {
+   "a": "FRA",
+   "b": "DEU",
+   "by": "land"
+  },
+  {
+   "a": "FRA",
+   "b": "ITA",
+   "by": "land"
+  },
+  {
+   "a": "FRA",
+   "b": "LUX",
+   "by": "land"
+  },
+  {
+   "a": "FRA",
+   "b": "MDG",
+   "by": "sea"
+  },
+  {
+   "a": "FRA",
+   "b": "MUS",
+   "by": "land"
+  },
+  {
+   "a": "FRA",
+   "b": "MCO",
+   "by": "land"
+  },
+  {
+   "a": "FRA",
+   "b": "LCA",
+   "by": "sea"
+  },
+  {
+   "a": "FRA",
+   "b": "ESP",
+   "by": "land"
+  },
+  {
+   "a": "FRA",
+   "b": "SUR",
+   "by": "land"
+  },
+  {
+   "a": "FRA",
+   "b": "CHE",
+   "by": "land"
+  },
+  {
+   "a": "FRA",
+   "b": "VUT",
+   "by": "sea"
+  },
+  {
+   "a": "GAB",
+   "b": "COG",
+   "by": "land"
+  },
+  {
+   "a": "GMB",
+   "b": "GNB",
+   "by": "land"
+  },
+  {
+   "a": "GMB",
+   "b": "SEN",
+   "by": "land"
+  },
+  {
+   "a": "GEO",
+   "b": "RUS",
+   "by": "land"
+  },
+  {
+   "a": "GEO",
+   "b": "TUR",
+   "by": "land"
+  },
+  {
+   "a": "DEU",
+   "b": "LUX",
+   "by": "land"
+  },
+  {
+   "a": "DEU",
+   "b": "NLD",
+   "by": "land"
+  },
+  {
+   "a": "DEU",
+   "b": "POL",
+   "by": "land"
+  },
+  {
+   "a": "DEU",
+   "b": "CHE",
+   "by": "land"
+  },
+  {
+   "a": "GHA",
+   "b": "CIV",
+   "by": "land"
+  },
+  {
+   "a": "GHA",
+   "b": "TGO",
+   "by": "land"
+  },
+  {
+   "a": "GRC",
+   "b": "MKD",
+   "by": "land"
+  },
+  {
+   "a": "GRC",
+   "b": "TUR",
+   "by": "land"
+  },
+  {
+   "a": "GRD",
+   "b": "VCT",
+   "by": "sea"
+  },
+  {
+   "a": "GRD",
+   "b": "TTO",
+   "by": "sea"
+  },
+  {
+   "a": "GTM",
+   "b": "HND",
+   "by": "land"
+  },
+  {
+   "a": "GTM",
+   "b": "MEX",
+   "by": "land"
+  },
+  {
+   "a": "GIN",
+   "b": "GNB",
+   "by": "land"
+  },
+  {
+   "a": "GIN",
+   "b": "CIV",
+   "by": "land"
+  },
+  {
+   "a": "GIN",
+   "b": "LBR",
+   "by": "land"
+  },
+  {
+   "a": "GIN",
+   "b": "MLI",
+   "by": "land"
+  },
+  {
+   "a": "GIN",
+   "b": "SEN",
+   "by": "land"
+  },
+  {
+   "a": "GIN",
+   "b": "SLE",
+   "by": "land"
+  },
+  {
+   "a": "GNB",
+   "b": "SEN",
+   "by": "land"
+  },
+  {
+   "a": "GUY",
+   "b": "SUR",
+   "by": "land"
+  },
+  {
+   "a": "GUY",
+   "b": "TTO",
+   "by": "sea"
+  },
+  {
+   "a": "GUY",
+   "b": "VEN",
+   "by": "land"
+  },
+  {
+   "a": "HTI",
+   "b": "JAM",
+   "by": "sea"
+  },
+  {
+   "a": "HND",
+   "b": "NIC",
+   "by": "land"
+  },
+  {
+   "a": "HUN",
+   "b": "ROU",
+   "by": "land"
+  },
+  {
+   "a": "HUN",
+   "b": "SRB",
+   "by": "land"
+  },
+  {
+   "a": "HUN",
+   "b": "SVK",
+   "by": "land"
+  },
+  {
+   "a": "HUN",
+   "b": "SVN",
+   "by": "land"
+  },
+  {
+   "a": "HUN",
+   "b": "UKR",
+   "by": "land"
+  },
+  {
+   "a": "ISL",
+   "b": "IRL",
+   "by": "sea"
+  },
+  {
+   "a": "ISL",
+   "b": "NOR",
+   "by": "sea"
+  },
+  {
+   "a": "ISL",
+   "b": "SCT",
+   "by": "sea"
+  },
+  {
+   "a": "IND",
+   "b": "MMR",
+   "by": "land"
+  },
+  {
+   "a": "IND",
+   "b": "NPL",
+   "by": "land"
+  },
+  {
+   "a": "IND",
+   "b": "PAK",
+   "by": "land"
+  },
+  {
+   "a": "IND",
+   "b": "LKA",
+   "by": "sea"
+  },
+  {
+   "a": "IDN",
+   "b": "MYS",
+   "by": "land"
+  },
+  {
+   "a": "IDN",
+   "b": "PNG",
+   "by": "land"
+  },
+  {
+   "a": "IDN",
+   "b": "PHL",
+   "by": "sea"
+  },
+  {
+   "a": "IRN",
+   "b": "IRQ",
+   "by": "land"
+  },
+  {
+   "a": "IRN",
+   "b": "KWT",
+   "by": "land"
+  },
+  {
+   "a": "IRN",
+   "b": "PAK",
+   "by": "land"
+  },
+  {
+   "a": "IRN",
+   "b": "TUR",
+   "by": "land"
+  },
+  {
+   "a": "IRN",
+   "b": "TKM",
+   "by": "land"
+  },
+  {
+   "a": "IRQ",
+   "b": "JOR",
+   "by": "land"
+  },
+  {
+   "a": "IRQ",
+   "b": "KWT",
+   "by": "land"
+  },
+  {
+   "a": "IRQ",
+   "b": "SAU",
+   "by": "land"
+  },
+  {
+   "a": "IRQ",
+   "b": "SYR",
+   "by": "land"
+  },
+  {
+   "a": "IRQ",
+   "b": "TUR",
+   "by": "land"
+  },
+  {
+   "a": "IRL",
+   "b": "NIR",
+   "by": "land"
+  },
+  {
+   "a": "IRL",
+   "b": "NOR",
+   "by": "sea"
+  },
+  {
+   "a": "IRL",
+   "b": "SCT",
+   "by": "sea"
+  },
+  {
+   "a": "IRL",
+   "b": "WLS",
+   "by": "sea"
+  },
+  {
+   "a": "ISR",
+   "b": "JOR",
+   "by": "land"
+  },
+  {
+   "a": "ISR",
+   "b": "LBN",
+   "by": "land"
+  },
+  {
+   "a": "ISR",
+   "b": "PSE",
+   "by": "land"
+  },
+  {
+   "a": "ISR",
+   "b": "SYR",
+   "by": "land"
+  },
+  {
+   "a": "ITA",
+   "b": "MLT",
+   "by": "sea"
+  },
+  {
+   "a": "ITA",
+   "b": "SMR",
+   "by": "land"
+  },
+  {
+   "a": "ITA",
+   "b": "SVN",
+   "by": "land"
+  },
+  {
+   "a": "ITA",
+   "b": "CHE",
+   "by": "land"
+  },
+  {
+   "a": "ITA",
+   "b": "TUN",
+   "by": "sea"
+  },
+  {
+   "a": "ITA",
+   "b": "VAT",
+   "by": "land"
+  },
+  {
+   "a": "CIV",
+   "b": "LBR",
+   "by": "land"
+  },
+  {
+   "a": "CIV",
+   "b": "MLI",
+   "by": "land"
+  },
+  {
+   "a": "JPN",
+   "b": "RUS",
+   "by": "land"
+  },
+  {
+   "a": "JOR",
+   "b": "PSE",
+   "by": "land"
+  },
+  {
+   "a": "JOR",
+   "b": "SAU",
+   "by": "land"
+  },
+  {
+   "a": "JOR",
+   "b": "SYR",
+   "by": "land"
+  },
+  {
+   "a": "KAZ",
+   "b": "KGZ",
+   "by": "land"
+  },
+  {
+   "a": "KAZ",
+   "b": "MNG",
+   "by": "land"
+  },
+  {
+   "a": "KAZ",
+   "b": "RUS",
+   "by": "land"
+  },
+  {
+   "a": "KAZ",
+   "b": "TKM",
+   "by": "land"
+  },
+  {
+   "a": "KAZ",
+   "b": "UZB",
+   "by": "land"
+  },
+  {
+   "a": "KEN",
+   "b": "SOM",
+   "by": "land"
+  },
+  {
+   "a": "KEN",
+   "b": "SSD",
+   "by": "land"
+  },
+  {
+   "a": "KEN",
+   "b": "TZA",
+   "by": "land"
+  },
+  {
+   "a": "KEN",
+   "b": "UGA",
+   "by": "land"
+  },
+  {
+   "a": "KIR",
+   "b": "MHL",
+   "by": "sea"
+  },
+  {
+   "a": "KIR",
+   "b": "NRU",
+   "by": "sea"
+  },
+  {
+   "a": "KIR",
+   "b": "TUV",
+   "by": "sea"
+  },
+  {
+   "a": "XKX",
+   "b": "MNE",
+   "by": "land"
+  },
+  {
+   "a": "XKX",
+   "b": "MKD",
+   "by": "land"
+  },
+  {
+   "a": "XKX",
+   "b": "SRB",
+   "by": "land"
+  },
+  {
+   "a": "KWT",
+   "b": "SAU",
+   "by": "land"
+  },
+  {
+   "a": "KGZ",
+   "b": "TJK",
+   "by": "land"
+  },
+  {
+   "a": "KGZ",
+   "b": "UZB",
+   "by": "land"
+  },
+  {
+   "a": "LAO",
+   "b": "MMR",
+   "by": "land"
+  },
+  {
+   "a": "LAO",
+   "b": "THA",
+   "by": "land"
+  },
+  {
+   "a": "LAO",
+   "b": "VNM",
+   "by": "land"
+  },
+  {
+   "a": "LVA",
+   "b": "LTU",
+   "by": "land"
+  },
+  {
+   "a": "LVA",
+   "b": "RUS",
+   "by": "land"
+  },
+  {
+   "a": "LBN",
+   "b": "SYR",
+   "by": "land"
+  },
+  {
+   "a": "LSO",
+   "b": "ZAF",
+   "by": "land"
+  },
+  {
+   "a": "LBR",
+   "b": "SLE",
+   "by": "land"
+  },
+  {
+   "a": "LBY",
+   "b": "NER",
+   "by": "land"
+  },
+  {
+   "a": "LBY",
+   "b": "SDN",
+   "by": "land"
+  },
+  {
+   "a": "LBY",
+   "b": "TUN",
+   "by": "land"
+  },
+  {
+   "a": "LIE",
+   "b": "CHE",
+   "by": "land"
+  },
+  {
+   "a": "LTU",
+   "b": "POL",
+   "by": "land"
+  },
+  {
+   "a": "LTU",
+   "b": "RUS",
+   "by": "land"
+  },
+  {
+   "a": "MDG",
+   "b": "MDV",
+   "by": "sea"
+  },
+  {
+   "a": "MDG",
+   "b": "MOZ",
+   "by": "sea"
+  },
+  {
+   "a": "MDG",
+   "b": "SYC",
+   "by": "sea"
+  },
+  {
+   "a": "MDG",
+   "b": "LKA",
+   "by": "sea"
+  },
+  {
+   "a": "MWI",
+   "b": "MOZ",
+   "by": "land"
+  },
+  {
+   "a": "MWI",
+   "b": "TZA",
+   "by": "land"
+  },
+  {
+   "a": "MWI",
+   "b": "ZMB",
+   "by": "land"
+  },
+  {
+   "a": "MYS",
+   "b": "PHL",
+   "by": "sea"
+  },
+  {
+   "a": "MYS",
+   "b": "SGP",
+   "by": "land"
+  },
+  {
+   "a": "MYS",
+   "b": "THA",
+   "by": "land"
+  },
+  {
+   "a": "MDV",
+   "b": "LKA",
+   "by": "sea"
+  },
+  {
+   "a": "MLI",
+   "b": "MRT",
+   "by": "land"
+  },
+  {
+   "a": "MLI",
+   "b": "NER",
+   "by": "land"
+  },
+  {
+   "a": "MLI",
+   "b": "SEN",
+   "by": "land"
+  },
+  {
+   "a": "MLT",
+   "b": "TUN",
+   "by": "sea"
+  },
+  {
+   "a": "MRT",
+   "b": "MAR",
+   "by": "land"
+  },
+  {
+   "a": "MRT",
+   "b": "SEN",
+   "by": "land"
+  },
+  {
+   "a": "MEX",
+   "b": "USA",
+   "by": "land"
+  },
+  {
+   "a": "MDA",
+   "b": "ROU",
+   "by": "land"
+  },
+  {
+   "a": "MDA",
+   "b": "UKR",
+   "by": "land"
+  },
+  {
+   "a": "MNG",
+   "b": "RUS",
+   "by": "land"
+  },
+  {
+   "a": "MNE",
+   "b": "SRB",
+   "by": "land"
+  },
+  {
+   "a": "MAR",
+   "b": "ESP",
+   "by": "sea"
+  },
+  {
+   "a": "MOZ",
+   "b": "ZAF",
+   "by": "land"
+  },
+  {
+   "a": "MOZ",
+   "b": "TZA",
+   "by": "land"
+  },
+  {
+   "a": "MOZ",
+   "b": "ZMB",
+   "by": "land"
+  },
+  {
+   "a": "MOZ",
+   "b": "ZWE",
+   "by": "land"
+  },
+  {
+   "a": "MMR",
+   "b": "THA",
+   "by": "land"
+  },
+  {
+   "a": "NAM",
+   "b": "ZAF",
+   "by": "land"
+  },
+  {
+   "a": "NAM",
+   "b": "ZMB",
+   "by": "land"
+  },
+  {
+   "a": "NAM",
+   "b": "ZWE",
+   "by": "land"
+  },
+  {
+   "a": "NRU",
+   "b": "SLB",
+   "by": "sea"
+  },
+  {
+   "a": "NZL",
+   "b": "TON",
+   "by": "sea"
+  },
+  {
+   "a": "NER",
+   "b": "NGA",
+   "by": "land"
+  },
+  {
+   "a": "PRK",
+   "b": "RUS",
+   "by": "land"
+  },
+  {
+   "a": "PRK",
+   "b": "KOR",
+   "by": "land"
+  },
+  {
+   "a": "MKD",
+   "b": "SRB",
+   "by": "land"
+  },
+  {
+   "a": "NIR",
+   "b": "SCT",
+   "by": "sea"
+  },
+  {
+   "a": "NOR",
+   "b": "RUS",
+   "by": "land"
+  },
+  {
+   "a": "NOR",
+   "b": "SCT",
+   "by": "sea"
+  },
+  {
+   "a": "NOR",
+   "b": "SWE",
+   "by": "land"
+  },
+  {
+   "a": "OMN",
+   "b": "SAU",
+   "by": "land"
+  },
+  {
+   "a": "OMN",
+   "b": "ARE",
+   "by": "land"
+  },
+  {
+   "a": "OMN",
+   "b": "YEM",
+   "by": "land"
+  },
+  {
+   "a": "PNG",
+   "b": "SLB",
+   "by": "sea"
+  },
+  {
+   "a": "PHL",
+   "b": "TWN",
+   "by": "sea"
+  },
+  {
+   "a": "POL",
+   "b": "RUS",
+   "by": "land"
+  },
+  {
+   "a": "POL",
+   "b": "SVK",
+   "by": "land"
+  },
+  {
+   "a": "POL",
+   "b": "UKR",
+   "by": "land"
+  },
+  {
+   "a": "PRT",
+   "b": "ESP",
+   "by": "land"
+  },
+  {
+   "a": "QAT",
+   "b": "SAU",
+   "by": "land"
+  },
+  {
+   "a": "ROU",
+   "b": "SRB",
+   "by": "land"
+  },
+  {
+   "a": "ROU",
+   "b": "UKR",
+   "by": "land"
+  },
+  {
+   "a": "RUS",
+   "b": "UKR",
+   "by": "land"
+  },
+  {
+   "a": "RUS",
+   "b": "USA",
+   "by": "sea"
+  },
+  {
+   "a": "RWA",
+   "b": "TZA",
+   "by": "land"
+  },
+  {
+   "a": "RWA",
+   "b": "UGA",
+   "by": "land"
+  },
+  {
+   "a": "LCA",
+   "b": "VCT",
+   "by": "sea"
+  },
+  {
+   "a": "WSM",
+   "b": "TON",
+   "by": "sea"
+  },
+  {
+   "a": "WSM",
+   "b": "TUV",
+   "by": "sea"
+  },
+  {
+   "a": "SAU",
+   "b": "ARE",
+   "by": "land"
+  },
+  {
+   "a": "SAU",
+   "b": "YEM",
+   "by": "land"
+  },
+  {
+   "a": "SVK",
+   "b": "UKR",
+   "by": "land"
+  },
+  {
+   "a": "SLB",
+   "b": "VUT",
+   "by": "sea"
+  },
+  {
+   "a": "ZAF",
+   "b": "ZWE",
+   "by": "land"
+  },
+  {
+   "a": "SSD",
+   "b": "SDN",
+   "by": "land"
+  },
+  {
+   "a": "SSD",
+   "b": "UGA",
+   "by": "land"
+  },
+  {
+   "a": "SYR",
+   "b": "TUR",
+   "by": "land"
+  },
+  {
+   "a": "TJK",
+   "b": "UZB",
+   "by": "land"
+  },
+  {
+   "a": "TZA",
+   "b": "UGA",
+   "by": "land"
+  },
+  {
+   "a": "TZA",
+   "b": "ZMB",
+   "by": "land"
+  },
+  {
+   "a": "TKM",
+   "b": "UZB",
+   "by": "land"
+  },
+  {
+   "a": "ZMB",
+   "b": "ZWE",
+   "by": "land"
+  }
+ ]
+}
