@@ -1,0 +1,34 @@
+---
+// Shared page skeleton: every page wraps its content in <Base title="...">.
+import { Font } from 'astro:assets';
+
+import '../styles/tokens.css';
+import '../styles/global.css';
+
+interface Props {
+	title: string;
+	/** One-sentence summary for search results and link previews. */
+	description?: string;
+}
+
+const { title, description } = Astro.props;
+const siteName = 'Fame Chain';
+---
+
+<html lang="en">
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1" />
+		{/* Colour of the browser bar on phones: the magenta table. */}
+		<meta name="theme-color" content="#ab0060" />
+		{description && <meta name="description" content={description} />}
+		<link rel="icon" type="image/svg+xml" href="/assets/cards/card-back.svg" />
+		<meta name="generator" content={Astro.generator} />
+		{/* Adds Fredoka and creates var(--font-fredoka). */}
+		<Font cssVariable="--font-fredoka" preload />
+		<title>{title === siteName ? siteName : `${title} · ${siteName}`}</title>
+	</head>
+	<body>
+		<slot />
+	</body>
+</html>

@@ -28,14 +28,14 @@ The deck and the timers live only on the server, so nobody can cheat from the br
 
 The board is already traced from the owner's hand-drawn map. Don't rebuild it from other map data.
 
-- `assets/map/board.json`: the drawing as SVG data in a 4096-wide space. `countries[]` has each
+- `public/assets/map/board.json`: the drawing as SVG data in a 4096-wide space. `countries[]` has each
   country's `n` (name), `code` and `d` (SVG path; one path holds all of a country's pieces, so
   overseas territories and exclaves colour with it). Also `sea` (sea lines, drawn as strokes),
   `frames` (the gold inset boxes), `lenses` (the circled areas; clicking one zooms into its box),
   `deco` / `decoL` (dots and lines inside the circles), and `view` (the part of the drawing to show).
-- `assets/map/countries.json`: the 200 countries (`code`, `name`), `neighbours` for each code, and
+- `public/assets/map/countries.json`: the 200 countries (`code`, `name`), `neighbours` for each code, and
   `links` (each pair marked `land` or `sea`). This is the adjacency for the expansion and attack rules.
-- `assets/map/board-preview.html`: the working preview (claiming, zoom, pinch, search, tally).
+- `public/assets/map/board-preview.html`: the working preview (claiming, zoom, pinch, search, tally).
   Port its drawing and zoom code into a Svelte `<Board>` component.
 
 Claimed countries turn from white to the owner's player colour. Every country has at least one
@@ -45,9 +45,9 @@ neighbour; a test should keep it that way.
 
 1. **Home**: sign in / sign up, Create room, Join with code.
 2. **Lobby**: player seats in their colours, room settings (host only, rulebook section 10), Start.
-3. **Table**: matches `assets/mockups/table-naming-turn.png`. Board in the centre, up to 5 seats
-   around it with a names box each, the deck at the bottom. Cards from `assets/cards/` (`card-back`
-   face down, flip to the category front; wildcards show their back from `assets/cards/wildcards/`).
+3. **Table**: matches `public/assets/mockups/table-naming-turn.png`. Board in the centre, up to 5 seats
+   around it with a names box each, the deck at the bottom. Cards from `public/assets/cards/` (`card-back`
+   face down, flip to the category front; wildcards show their back from `public/assets/cards/wildcards/`).
    Fame and the shop appear in Slow-paced and Infinite.
 4. **Friends & Family vote**: "Do you know this person?" ✅ ❌ (`table-friends-family-vote.png`).
 5. **Game over**: winner, final empires, and a "Suggest a person" button.
