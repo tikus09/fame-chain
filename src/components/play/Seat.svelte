@@ -11,14 +11,27 @@
 		active: boolean;
 		/** Position in the turn order, from 1. */
 		order: number;
+		/** Online rooms: connected or not. Leave out on the hot-seat screen. */
+		online?: boolean;
+		/** This seat belongs to whoever is looking. */
+		isMe?: boolean;
 	}
-	let { player, countries, chain, active, order }: Props = $props();
+	let { player, countries, chain, active, order, online, isMe = false }: Props = $props();
 </script>
 
-<section class="seat" class:active style:--colour={player.colour} aria-label="{player.name}{active ? ', playing now' : ''}">
+<section
+	class="seat"
+	class:active
+	class:offline={online === false}
+	style:--colour={player.colour}
+	aria-label="{player.name}{isMe ? ' (you)' : ''}{active ? ', playing now' : ''}{online === false ? ', offline' : ''}"
+>
 	<header>
 		<span class="dot" aria-hidden="true"></span>
-		<h2>{player.name}</h2>
+		<h2>{player.name}{#if isMe}<span class="you"> (you)</span>{/if}</h2>
+		{#if online !== undefined}
+			<span class="status" class:on={online} title={online ? 'Online' : 'Offline'}>{online ? 'online' : 'offline'}</span>
+		{/if}
 		{#if active}<span class="badge">Playing</span>{/if}
 	</header>
 	<p class="stats">
@@ -80,6 +93,34 @@
 		overflow: hidden;
 		text-overflow: ellipsis;
 		white-space: nowrap;
+	}
+	.seat.offline {
+		opacity: 0.75;
+	}
+	.you {
+		margin-left: 4px;
+		font-weight: var(--weight-regular);
+		font-size: var(--text-sm);
+	}
+	/* Online / offline, with a dot so it doesn't rely on colour alone. */
+	.status {
+		flex: none;
+		display: inline-flex;
+		align-items: center;
+		gap: 4px;
+		font-size: 12px;
+		opacity: 0.9;
+	}
+	.status::before {
+		content: '';
+		width: 9px;
+		height: 9px;
+		border-radius: 50%;
+		background: #999;
+		border: 1px solid #000;
+	}
+	.status.on::before {
+		background: #3ddc5a;
 	}
 	.badge {
 		margin-left: auto;

@@ -52,6 +52,23 @@ Try it at `/board`. The zoom and pan maths is in `src/lib/board.ts`.
 - `/play`: a hot-seat game for 2–5 players on one screen. Accept / Reject buttons stand in for the
   Wikipedia check until Phase 5. The game is saved in the browser, so a refresh doesn't lose it.
 
+## Online rooms
+- `src/worker.ts`: the Worker entry. `/api/rooms/<CODE>/ws` (a player's WebSocket) is checked here
+  (signed in, from our own site) and handed to that room's Durable Object; everything else goes to Astro.
+- `src/server/room-object.ts`: `RoomDurableObject`, one per 5-letter room code. Runs the rules, keeps the
+  room in its storage, uses WebSocket hibernation, and uses alarms for the answer timer, the vote timer,
+  away players and the game clock. Clients only send intents; it sends everyone the new state.
+- `shared/room.ts`: the room rules as pure functions (seats, colours, host settings, start, voting,
+  reconnecting, away turns), tested in `tests/room.test.ts`.
+- Until the Wikipedia check (Phase 5), the other players vote on each answer: more than half must say ✅
+  (with 2 players the opponent decides), Friends & Family must be unanimous, a missing vote counts as ✅.
+
+**Try it with three players on one computer.** Each player needs their own account and their own cookies,
+so use three separate browser sessions: for example a normal Chrome window, a Chrome incognito window, and
+Edge or Firefox (or three Chrome profiles). In each one, sign up with a different email at
+`http://localhost:4321/signup`. Then: player 1 presses **Create room** and copies the link; player 2 opens
+the link; player 3 types the code into **Join with code**. The host presses **Start the game**.
+
 ## Accounts
 Email + password, written by hand (no auth library):
 - `src/lib/password.ts`: PBKDF2-SHA256 hashing with the built-in Web Crypto API.

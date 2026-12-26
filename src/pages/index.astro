@@ -1,6 +1,7 @@
 ---
 import Base from '../layouts/Base.astro';
 import CardRow from '../components/CardRow.svelte';
+import RoomButtons from '../components/room/RoomButtons.svelte';
 
 // The five category fronts and the card back, in the order of rulebook 1.3.
 const cards = [
@@ -23,27 +24,33 @@ const { user } = Astro.locals;
 		<h1 class="title">Fame Chain</h1>
 		<CardRow cards={cards} />
 
-		{/* Creating and joining online rooms comes in Phase 4. */}
 		<div class="account">
-			<a class="btn btn-light" href="/play">
-				Play on one screen
-			</a>
 			{
 				user ? (
-					<p class="welcome">
-						Playing as <strong>{user.displayName}</strong>
-					</p>
+					<>
+						<p class="welcome">
+							Playing as <strong>{user.displayName}</strong>
+						</p>
+						{/* Online: create a room or join one with its code. */}
+						<RoomButtons client:load />
+					</>
 				) : (
 					<>
-						<a class="btn btn-ghost" href="/signup">
-							Sign up
-						</a>
-						<a class="btn btn-ghost" href="/login">
-							Log in
-						</a>
+						<p class="welcome">Log in to play online with friends.</p>
+						<div class="row">
+							<a class="btn btn-light" href="/signup">
+								Sign up
+							</a>
+							<a class="btn btn-ghost" href="/login">
+								Log in
+							</a>
+						</div>
 					</>
 				)
 			}
+			<a class="hotseat" href="/play">
+				Or play on one screen, passing it round
+			</a>
 		</div>
 	</div>
 </Base>
@@ -69,12 +76,18 @@ const { user } = Astro.locals;
 
 	.account {
 		display: flex;
+		flex-direction: column;
+		align-items: center;
+		gap: var(--space-4);
+		margin-top: var(--space-8);
+	}
+	.row {
+		display: flex;
 		flex-wrap: wrap;
 		justify-content: center;
 		gap: var(--space-3);
-		margin-top: var(--space-8);
 	}
-	.account .btn {
+	.row .btn {
 		font-size: var(--text-lg);
 		padding: 0 var(--space-6);
 	}
@@ -82,5 +95,9 @@ const { user } = Astro.locals;
 	.welcome {
 		margin: 0;
 		font-size: var(--text-lg);
+	}
+	.hotseat {
+		color: #fff;
+		font-weight: var(--weight-semibold);
 	}
 </style>

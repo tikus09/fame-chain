@@ -1,7 +1,10 @@
 <script lang="ts">
-	// The hot-seat table, laid out like public/assets/mockups/table-naming-turn.png:
-	// seats around the board, the deck at the bottom. All rules come from
-	// shared/engine.ts; this component only shows the state and sends actions.
+	// The game table, laid out like public/assets/mockups/table-naming-turn.png:
+	// seats around the board, the deck at the bottom. Used by the hot-seat game
+	// (HotSeat.svelte, rules run in the browser) and online rooms (RoomGame.svelte,
+	// rules run on the server). It only shows the state and reports what the
+	// player clicks; the page around it decides what happens.
+	import type { Snippet } from 'svelte';
 	import Board from '../Board.svelte';
 	import Seat from './Seat.svelte';
 	import { CATEGORY_HINTS, CATEGORY_NAMES, WILDCARD_NAMES, type Category } from '../../../shared/config';
@@ -11,18 +14,11 @@
 		clockLeft,
 		countriesOf,
 		currentPlayerId,
-		draw,
 		getPlayer,
 		largestChain,
-		pick,
-		resolveCheck,
-		submitName,
-		tick,
-		type Ctx,
 		type GameEvent,
 		type GameState,
 		type MapData,
-		type Outcome,
 	} from '../../../shared/engine';
 
 	interface Props {
@@ -30,27 +26,47 @@
 		map: MapData;
 		/** Country code → name. */
 		countryNames: Record<string, string>;
-		onchange: (next: GameState) => void;
-		onquit: () => void;
+		/** The current time in ms (online: the server's clock). */
+		now: number;
+		/** The engine player id of whoever is looking, or null on the hot-seat screen (everyone). */
+		me?: string | null;
+		/** Online rooms: engine player id → connected. Leave out for hot-seat. */
+		online?: Record<string, boolean>;
+		/** The last error to show (e.g. a name that's already been used). */
+		message?: string | null;
+		/** A line to show first in the turn feed (e.g. how the last vote went). */
+		notice?: string | null;
+		ondraw: () => void;
+		onpick: (code: string) => void;
+		onname: (person: string) => void;
+		/** What to show while an answer is checked: Accept / Reject, or the vote. */
+		check: Snippet;
+		/** Buttons in the top bar (Quit, Leave…). */
+		actions?: Snippet;
+		/** Buttons in the game-over dialog. */
+		over: Snippet;
 	}
-	let { game, map, countryNames, onchange, onquit }: Props = $props();
-
-	// ---------- Time ----------
-	let now = $state(Date.now());
-	const ctx = (): Ctx => ({ map, rng: Math.random, now: Date.now() });
-
-	$effect(() => {
-		const timer = setInterval(() => {
-			now = Date.now();
-			// Moves the game clock and the answer timer on (time-outs, the end of the game).
-			const next = tick(game, ctx());
-			if (next !== game) onchange(next);
-		}, 250);
-		return () => clearInterval(timer);
-	});
+	let {
+		game,
+		map,
+		countryNames,
+		now,
+		me = null,
+		online,
+		message = null,
+		notice = null,
+		ondraw,
+		onpick,
+		onname,
+		check,
+		actions,
+		over,
+	}: Props = $props();
 
 	// ---------- Derived view of the state ----------
 	const current = $derived(getPlayer(game, currentPlayerId(game)));
+	/** Can this screen act for the player whose turn it is? */
+	const canAct = $derived(me === null || me === current.id);
 	const step = $derived(game.step);
 	const country = (code: string) => countryNames[code] ?? code;
 	const nameOf = (id: string) => getPlayer(game, id).name;
@@ -58,7 +74,10 @@
 	const owners = $derived(Object.fromEntries(Object.entries(game.owners).map(([code, id]) => [code, getPlayer(game, id).colour])));
 	const ownerNames = $derived(Object.fromEntries(Object.entries(game.owners).map(([code, id]) => [code, nameOf(id)])));
 	const claimable = $derived(step.name === 'pick' ? claimableCountries(game, current.id, map) : []);
-	const selectable = $derived(step.name === 'pick' ? claimable : step.name === 'name' || step.name === 'check' ? [step.country] : []);
+	// Only the player picking sees the glowing choices; everyone sees the country being named.
+	const selectable = $derived(
+		step.name === 'pick' ? (canAct ? claimable : []) : step.name === 'name' || step.name === 'check' ? [step.country] : [],
+	);
 	const firstCountry = $derived(countriesOf(game, current.id).length === 0);
 
 	const stats = $derived(
@@ -102,6 +121,8 @@
 					: null;
 			case 'boxed-in':
 				return `${nameOf(e.player)} is boxed in: no free country next to their empire.`;
+			case 'passed':
+				return `${nameOf(e.player)} was away, so their turn passed.`;
 			case 'time-up':
 				return 'Time’s up! This is the last turn.';
 			default:
@@ -109,46 +130,36 @@
 		}
 	}
 	const feed = $derived(
-		game.log
-			.map(describe)
-			.filter((t): t is string => t !== null)
-			.slice(-4)
-			.reverse(),
+		[
+			...game.log
+				.map(describe)
+				.filter((t): t is string => t !== null)
+				.slice(-4)
+				.reverse(),
+		].slice(0, notice ? 3 : 4),
 	);
 
 	// ---------- Actions ----------
-	let message = $state<string | null>(null);
 	let person = $state('');
 
-	function run(outcome: Outcome) {
-		message = outcome.error ? outcome.error.message : null;
-		if (outcome.state !== game) onchange(outcome.state);
-		return !outcome.error;
-	}
-	const doDraw = () => run(draw(game, current.id, ctx()));
+	const doDraw = () => canAct && step.name === 'draw' && ondraw();
 	function doPick(code: string) {
-		if (step.name === 'pick') run(pick(game, current.id, code, ctx()));
+		if (canAct && step.name === 'pick') onpick(code);
 	}
 	function doName(event: SubmitEvent) {
 		event.preventDefault();
-		if (run(submitName(game, current.id, person, ctx()))) person = '';
+		if (canAct) onname(person);
 	}
-	const doCheck = (accepted: boolean) => run(resolveCheck(game, current.id, accepted, ctx()));
 
-	// A new turn clears the last warning and the typed name.
-	let lastTurn = $state(0);
+	// The typed name is cleared once the answer has gone in (or the turn is over).
 	$effect(() => {
-		if (game.turn !== lastTurn) {
-			lastTurn = game.turn;
-			message = null;
-			person = '';
-		}
+		if (step.name !== 'name') person = '';
 	});
 
 	// Put the cursor in the name box as soon as naming starts.
 	let nameInput = $state<HTMLInputElement>();
 	$effect(() => {
-		if (step.name === 'name') nameInput?.focus();
+		if (step.name === 'name' && canAct) nameInput?.focus();
 	});
 
 	function formatClock(ms: number): string {
@@ -165,9 +176,13 @@
 		step.name === 'name' ? Math.max(0, Math.min(1, (step.deadline - now) / (game.settings.answerSeconds * 1000))) : 0,
 	);
 
-	function confirmQuit() {
-		if (game.step.name === 'over' || confirm('Quit this game? It can’t be resumed.')) onquit();
-	}
+	const seatProps = (id: string) => ({
+		...stats[id],
+		active: id === current.id && step.name !== 'over',
+		order: game.turnOrder.indexOf(id) + 1,
+		online: online ? (online[id] ?? false) : undefined,
+		isMe: me === id,
+	});
 </script>
 
 <div class="table">
@@ -187,23 +202,23 @@
 				⏱ {formatClock(clockLeft(game, now))}
 			{/if}
 		</div>
-		<button type="button" class="btn btn-ghost quit" onclick={confirmQuit}>Quit game</button>
+		{@render actions?.()}
 	</header>
 
 	<div class="grid">
 		<div class="side left">
 			{#each layout.left as p (p.id)}
-				<Seat player={p} {...stats[p.id]} active={p.id === current.id && step.name !== 'over'} order={game.turnOrder.indexOf(p.id) + 1} />
+				<Seat player={p} {...seatProps(p.id)} />
 			{/each}
 		</div>
 		<div class="top">
 			{#each layout.top as p (p.id)}
-				<Seat player={p} {...stats[p.id]} active={p.id === current.id && step.name !== 'over'} order={game.turnOrder.indexOf(p.id) + 1} />
+				<Seat player={p} {...seatProps(p.id)} />
 			{/each}
 		</div>
 		<div class="side right">
 			{#each layout.right as p (p.id)}
-				<Seat player={p} {...stats[p.id]} active={p.id === current.id && step.name !== 'over'} order={game.turnOrder.indexOf(p.id) + 1} />
+				<Seat player={p} {...seatProps(p.id)} />
 			{/each}
 		</div>
 
@@ -218,9 +233,9 @@
 					type="button"
 					class="deck"
 					onclick={doDraw}
-					disabled={step.name !== 'draw'}
+					disabled={step.name !== 'draw' || !canAct}
 					aria-label="Draw a card"
-					title={step.name === 'draw' ? 'Draw a card' : ''}
+					title={step.name === 'draw' && canAct ? 'Draw a card' : ''}
 				>
 					<img src="/assets/cards/card-back.svg" alt="" width="630" height="880" />
 				</button>
@@ -239,19 +254,37 @@
 
 			<div class="turn panel" aria-live="polite">
 				{#if step.name === 'draw'}
-					<h2>{current.name}, draw a card</h2>
-					<p class="muted">Everyone sees the category.</p>
-					<button type="button" class="btn btn-primary" onclick={doDraw}>Draw a card</button>
+					{#if canAct}
+						<h2>{me ? 'Your turn: draw a card' : `${current.name}, draw a card`}</h2>
+						<p class="muted">Everyone sees the category.</p>
+						<button type="button" class="btn btn-primary" onclick={doDraw}>Draw a card</button>
+					{:else}
+						<h2>Waiting for {current.name} to draw a card…</h2>
+						{#if online && !online[current.id]}
+							<p class="muted">{current.name} is offline. Their turn passes if they don’t come back in time.</p>
+						{/if}
+					{/if}
 				{:else if step.name === 'pick'}
 					<h2>{CATEGORY_NAMES[step.category]}</h2>
-					<p>
-						<b>{current.name}</b>, pick a free country
-						{firstCountry || game.settings.freePlacement ? 'anywhere on the map' : 'next to your empire'}. The ones you can
-						pick are glowing ({claimable.length}).
-					</p>
-					{#if game.lastFailed && claimable.includes(game.lastFailed.country)}
-						<p class="muted">{country(game.lastFailed.country)} is still free after the last try: you can go for it.</p>
+					{#if canAct}
+						<p>
+							<b>{me ? 'You' : current.name}</b>, pick a free country
+							{firstCountry || game.settings.freePlacement ? 'anywhere on the map' : `next to ${me ? 'your' : 'their'} empire`}. The ones you can
+							pick are glowing ({claimable.length}).
+						</p>
+						{#if game.lastFailed && claimable.includes(game.lastFailed.country)}
+							<p class="muted">{country(game.lastFailed.country)} is still free after the last try: you can go for it.</p>
+						{/if}
+					{:else}
+						<p>{current.name} is picking a country.</p>
 					{/if}
+				{:else if step.name === 'name' && !canAct}
+					<h2>{CATEGORY_NAMES[step.category]} from {country(step.country)}</h2>
+					<p>{current.name} is thinking of a name…</p>
+					<div class="timer" role="timer" aria-label="{secondsLeft} seconds left">
+						<div class="timer-fill" style:width="{answerFraction * 100}%" class:low={(secondsLeft ?? 0) <= 5}></div>
+						<span>{secondsLeft} s</span>
+					</div>
 				{:else if step.name === 'name'}
 					<h2>{CATEGORY_NAMES[step.category]} from {country(step.country)}</h2>
 					<p class="muted">{CATEGORY_HINTS[step.category]}.</p>
@@ -273,30 +306,16 @@
 						<span>{secondsLeft} s</span>
 					</div>
 				{:else if step.name === 'check'}
-					{#if step.category === 'friends-family'}
-						<h2>Does everyone know {step.person}?</h2>
-						<p class="muted">
-							Friends &amp; Family: the answer only counts if every other player knows this person. (The real vote comes later.)
-						</p>
-					{:else}
-						<h2>{step.person}</h2>
-						<p class="muted">
-							Is {step.person} {CATEGORY_HINTS[step.category].toLowerCase()} from {country(step.country)}? (Stands in for the
-							Wikipedia check, which comes later.)
-						</p>
-					{/if}
-					<div class="buttons">
-						<button type="button" class="btn btn-accept" onclick={() => doCheck(true)}>✓ Accept</button>
-						<button type="button" class="btn btn-reject" onclick={() => doCheck(false)}>✗ Reject</button>
-					</div>
+					{@render check()}
 				{/if}
 
 				{#if message}
 					<p class="alert alert-error" role="alert">{message}</p>
 				{/if}
 
-				{#if feed.length > 0 && step.name !== 'over'}
+				{#if (feed.length > 0 || notice) && step.name !== 'over'}
 					<ul class="feed">
+						{#if notice}<li>{notice}</li>{/if}
 						{#each feed as line, i (i)}
 							<li>{line}</li>
 						{/each}
@@ -327,7 +346,7 @@
 						</li>
 					{/each}
 				</ol>
-				<button type="button" class="btn btn-primary btn-block" onclick={onquit}>New game</button>
+				{@render over()}
 			</div>
 		</div>
 	{/if}
@@ -495,11 +514,12 @@
 		display: grid;
 		gap: 8px;
 	}
-	.turn h2 {
+	/* :global so it also styles the check step, which the page passes in. */
+	.turn :global(h2) {
 		margin: 0;
 		font-size: var(--text-xl);
 	}
-	.turn p {
+	.turn :global(p) {
 		margin: 0;
 	}
 	.name-form {
@@ -508,49 +528,6 @@
 	}
 	.name-form .input {
 		flex: 1;
-	}
-	.timer {
-		position: relative;
-		height: 26px;
-		border-radius: 999px;
-		background: #eee;
-		overflow: hidden;
-		border: 2px solid var(--color-ink);
-	}
-	.timer-fill {
-		position: absolute;
-		inset: 0 auto 0 0;
-		background: var(--cat-athletes);
-		transition: width 0.25s linear;
-	}
-	.timer-fill.low {
-		background: var(--cat-friends-family);
-	}
-	.timer span {
-		position: relative;
-		display: block;
-		text-align: center;
-		font-weight: var(--weight-bold);
-		line-height: 22px;
-		font-variant-numeric: tabular-nums;
-	}
-	.buttons {
-		display: flex;
-		gap: 10px;
-		flex-wrap: wrap;
-	}
-	.btn-accept {
-		background: #2f6b12;
-		color: #fff;
-	}
-	.btn-reject {
-		background: var(--color-danger);
-		color: #fff;
-	}
-	.btn-accept,
-	.btn-reject {
-		flex: 1;
-		font-size: var(--text-lg);
 	}
 	.feed {
 		margin: 4px 0 0;
@@ -585,7 +562,8 @@
 		margin: 0;
 		font-size: var(--text-2xl);
 	}
-	.over p {
+	.over p,
+	.over :global(p) {
 		margin: 0;
 	}
 	.standings {
@@ -605,9 +583,4 @@
 		flex: 1;
 	}
 
-	@media (prefers-reduced-motion: reduce) {
-		.timer-fill {
-			transition: none;
-		}
-	}
 </style>

@@ -92,6 +92,8 @@ export type GameEvent =
 	| { type: 'turn'; player: string; at: number }
 	| { type: 'drew'; player: string; card: Card; at: number }
 	| { type: 'boxed-in'; player: string; at: number }
+	/** The turn passed without a claim because the player was away (online rooms). */
+	| { type: 'passed'; player: string; at: number }
 	| { type: 'picked'; player: string; country: string; at: number }
 	| { type: 'claimed'; player: string; country: string; person: string; category: Category; at: number }
 	| { type: 'failed'; player: string; country: string; reason: 'rejected' | 'time'; person?: string; at: number }
@@ -166,6 +168,25 @@ export interface PlayerSetup {
 	colour: string;
 }
 
+/** What's wrong with these room settings (section 10), or null if they're fine. */
+export function settingsProblem(settings: Settings): string | null {
+	if (settings.mode !== 'slow') return 'Only Slow-paced is available for now.';
+	if (
+		!Number.isFinite(settings.timeLimitMinutes) ||
+		settings.timeLimitMinutes < CONFIG.timeLimitMinutesMin ||
+		settings.timeLimitMinutes > CONFIG.timeLimitMinutesMax
+	) {
+		return `The time limit must be ${CONFIG.timeLimitMinutesMin} to ${CONFIG.timeLimitMinutesMax} minutes.`;
+	}
+	if (!(CONFIG.answerSecondsOptions as readonly number[]).includes(settings.answerSeconds)) {
+		return `The answer timer must be ${CONFIG.answerSecondsOptions.join(', ')} seconds.`;
+	}
+	if (typeof settings.friendsFamily !== 'boolean' || typeof settings.freePlacement !== 'boolean') {
+		return 'Invalid settings.';
+	}
+	return null;
+}
+
 /** Starts a game: checks the players, shuffles the turn order (1.5) and starts the clock. */
 export function createGame(
 	players: readonly PlayerSetup[],
@@ -182,16 +203,8 @@ export function createGame(
 	if (new Set(players.map((p) => p.colour.toLowerCase())).size !== players.length) {
 		return invalid('Every player needs a different colour.');
 	}
-	if (
-		!Number.isFinite(settings.timeLimitMinutes) ||
-		settings.timeLimitMinutes < CONFIG.timeLimitMinutesMin ||
-		settings.timeLimitMinutes > CONFIG.timeLimitMinutesMax
-	) {
-		return invalid(`The time limit must be ${CONFIG.timeLimitMinutesMin} to ${CONFIG.timeLimitMinutesMax} minutes.`);
-	}
-	if (!(CONFIG.answerSecondsOptions as readonly number[]).includes(settings.answerSeconds)) {
-		return invalid(`The answer timer must be ${CONFIG.answerSecondsOptions.join(', ')} seconds.`);
-	}
+	const settingsError = settingsProblem(settings);
+	if (settingsError) return invalid(settingsError);
 
 	const seated: Player[] = players.map((p, i) => ({
 		id: `p${i + 1}`,
@@ -527,6 +540,23 @@ export function resolveCheck(state: GameState, playerId: string, accepted: boole
 			log: [...next.log, { type: 'failed', player: playerId, country, reason: 'rejected', person, at: ctx.now }],
 		};
 	}
+	return { state: endTurn(next, ctx) };
+}
+
+/**
+ * Ends the current player's turn with no claim: used by online rooms when the
+ * player is disconnected (not in the rulebook; the owner's choice). Counts as a
+ * turn. A country they had picked stays free. Not allowed while their answer is
+ * being checked: the check finishes on its own.
+ */
+export function passTurn(state: GameState, playerId: string, ctx: Ctx): Outcome {
+	const ticked = tick(state, ctx);
+	if (ticked.step.name === 'over') return fail(ticked, 'game-over', 'The game is over.');
+	if (playerId !== currentPlayerId(ticked)) return fail(ticked, 'not-your-turn', 'It isn’t their turn.');
+	if (ticked.step.name === 'check') return fail(ticked, 'wrong-step', 'Their answer is being checked.');
+	let next = ticked;
+	if (next.step.name === 'name') next = { ...next, lastFailed: { country: next.step.country, player: playerId } };
+	next = { ...next, log: [...next.log, { type: 'passed', player: playerId, at: ctx.now }] };
 	return { state: endTurn(next, ctx) };
 }
 
