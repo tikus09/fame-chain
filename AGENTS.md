@@ -5,7 +5,7 @@
 by naming famous people from them. Read these before doing anything:
 - `docs/GAME_RULES.md`: what the game is. **The rules are the source of truth.** If code and rules disagree, the rules win; ask the owner if a rule is unclear.
 - `docs/BUILD_PLAN.md`: how it's built (stack, architecture, phases).
-- `assets/`: the owner's card art, board map data and table mockups. Match this look.
+- `public/assets/`: the owner's card art, board map data and table mockups. Match this look.
 
 ## Workflow rules
 - **Never commit or push to `main`.** Every change goes on its own branch and becomes a pull request.
@@ -20,9 +20,9 @@ by naming famous people from them. Read these before doing anything:
 - Game rules live in `shared/engine.ts` as **pure functions** (no DOM, no network) with Vitest tests.
 - The server (Durable Object) is the boss. Clients send intents, never the new state.
 - Every tunable number (timers, prices, card odds, peace period) goes in `shared/config.ts`.
-- Countries are referenced by the `code` in `assets/map/countries.json` (ISO alpha-3, plus `ENG`, `SCT`,
+- Countries are referenced by the `code` in `public/assets/map/countries.json` (ISO alpha-3, plus `ENG`, `SCT`,
   `WLS`, `NIR` for the UK nations and `XKX` for Kosovo). Neighbours come from that file too. Don't
-  regenerate the map from other map data: `assets/map/board.json` is the owner's hand-drawn board.
+  regenerate the map from other map data: `public/assets/map/board.json` is the owner's hand-drawn board.
 - Passwords are hashed with the Workers built-in Web Crypto (PBKDF2), not a paid add-on.
 - Keep dependencies few. Ask before adding a new package.
 - Never commit secrets. Use `.dev.vars` locally and keep it in `.gitignore`.

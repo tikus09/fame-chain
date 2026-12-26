@@ -1,0 +1,44 @@
+---
+import Base from '../layouts/Base.astro';
+import CardRow from '../components/CardRow.svelte';
+
+// The five category fronts and the card back, in the order of rulebook 1.3.
+const cards = [
+	{ file: 'card-athletes.svg', label: 'Athletes' },
+	{ file: 'card-history-science.svg', label: 'History & Science' },
+	{ file: 'card-celebrities.svg', label: 'Celebrities' },
+	{ file: 'card-friends-family.svg', label: 'Friends & Family' },
+	{ file: 'card-fictional.svg', label: 'Fictional Characters' },
+	{ file: 'card-back.svg', label: 'Card back' },
+];
+---
+
+<Base
+	title="Fame Chain"
+	description="An online world-map party game: claim countries by naming famous people from them."
+>
+	<main class="home">
+		<h1 class="title">Fame Chain</h1>
+		<CardRow cards={cards} />
+	</main>
+</Base>
+
+<style>
+	.home {
+		min-height: 100vh;
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		justify-content: center;
+		gap: var(--space-4);
+		padding: var(--space-8) var(--space-4);
+		text-align: center;
+	}
+
+	.title {
+		font-size: clamp(2.75rem, 9vw, 5.5rem);
+		letter-spacing: 0.01em;
+		text-shadow: 0 0.25rem 0 rgb(0 0 0 / 0.25);
+		margin: 0 0 var(--space-6);
+	}
+</style>
