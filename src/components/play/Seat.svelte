@@ -1,0 +1,126 @@
+<script lang="ts">
+	// One player's place at the table: name in their colour, their empire, their
+	// wildcards, and their names box (rulebook 1.6: everyone can see it).
+	import { WILDCARD_NAMES } from '../../../shared/config';
+	import type { Player } from '../../../shared/engine';
+
+	interface Props {
+		player: Player;
+		countries: number;
+		chain: number;
+		active: boolean;
+		/** Position in the turn order, from 1. */
+		order: number;
+	}
+	let { player, countries, chain, active, order }: Props = $props();
+</script>
+
+<section class="seat" class:active style:--colour={player.colour} aria-label="{player.name}{active ? ', playing now' : ''}">
+	<header>
+		<span class="dot" aria-hidden="true"></span>
+		<h2>{player.name}</h2>
+		{#if active}<span class="badge">Playing</span>{/if}
+	</header>
+	<p class="stats">
+		<span><b>{countries}</b> {countries === 1 ? 'country' : 'countries'}</span>
+		<span>chain <b>{chain}</b></span>
+		<span class="order">#{order} in turn order</span>
+	</p>
+	{#if player.hand.length > 0}
+		<p class="hand" title="Wildcards in hand (playing them comes in a later phase)">
+			🃏 {player.hand.map((w) => WILDCARD_NAMES[w]).join(', ')}
+		</p>
+	{/if}
+	<div class="names" aria-label="Names box">
+		{#if player.names.length === 0}
+			<span class="empty">No names yet</span>
+		{:else}
+			<ol>
+				{#each player.names as name, i (i)}
+					<li>{name}</li>
+				{/each}
+			</ol>
+		{/if}
+	</div>
+</section>
+
+<style>
+	.seat {
+		background: var(--color-panel-dim);
+		border: 3px solid rgb(0 0 0 / 0.35);
+		border-radius: 16px;
+		padding: 10px 12px 12px;
+		display: grid;
+		gap: 6px;
+		min-width: 0;
+	}
+	.seat.active {
+		border-color: var(--color-gold);
+		box-shadow:
+			0 0 0 3px var(--colour),
+			0 6px 18px rgb(0 0 0 / 0.35);
+	}
+	header {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		min-width: 0;
+	}
+	.dot {
+		flex: none;
+		width: 22px;
+		height: 22px;
+		border-radius: 50%;
+		background: var(--colour);
+		border: 2px solid #000;
+	}
+	h2 {
+		margin: 0;
+		font-size: var(--text-lg);
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+	.badge {
+		margin-left: auto;
+		flex: none;
+		background: var(--color-gold);
+		color: #000;
+		font-size: var(--text-sm);
+		font-weight: var(--weight-bold);
+		padding: 1px 8px;
+		border-radius: 999px;
+	}
+	.stats {
+		margin: 0;
+		display: flex;
+		flex-wrap: wrap;
+		gap: 2px 12px;
+		font-size: var(--text-sm);
+	}
+	.order {
+		opacity: 0.8;
+	}
+	.hand {
+		margin: 0;
+		font-size: var(--text-sm);
+	}
+	/* The names box: the light grey text box from the mockup. */
+	.names {
+		background: #d9d9d9;
+		color: #1a1a1a;
+		border-radius: 6px;
+		padding: 6px 10px;
+		min-height: 3.2rem;
+		max-height: 9rem;
+		overflow-y: auto;
+		font-size: var(--text-sm);
+	}
+	.names ol {
+		margin: 0;
+		padding-left: 1.4em;
+	}
+	.empty {
+		color: #555;
+	}
+</style>
