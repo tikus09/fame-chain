@@ -13,6 +13,7 @@ by naming famous people from them. Read these before doing anything:
 - Work **one phase at a time** (phase table in BUILD_PLAN.md). Don't start the next phase in the same PR.
 - Before starting a phase, explain the plan in plain words: *what* you'll build and *why*. Then wait for a go-ahead.
 - After finishing, summarise what changed, how to test it locally, and anything left to do.
+- Whenever you change something the user can see, make sure the dev server is running and end your message with the exact local link to check it (e.g. http://localhost:4333/board), plus the live link (https://fame-chain.top4.workers.dev/...) for after merging.
 - Never delete or reset real user accounts or data in the live database.
 
 ## Code rules

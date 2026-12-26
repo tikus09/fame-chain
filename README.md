@@ -29,6 +29,20 @@ Merging a pull request into `main` deploys to Cloudflare Workers (`.github/workf
 The deploy first applies any new database migrations to the live D1 database.
 Every pull request runs the type check, tests and build first (`.github/workflows/checks.yml`).
 
+## The board
+`src/components/Board.svelte` draws `public/assets/map/board.json` (ported from `board-preview.html`):
+zoom (wheel, buttons, pinch), drag to pan, search, and the gold inset boxes.
+
+```svelte
+<Board owners={{ FRA: '#BAE5B7' }} selectable={['ESP', 'ITA']} onpick={(code) => claim(code)} />
+```
+
+- `owners`: country code → player colour (all of a country's pieces fill together).
+- `selectable` (optional): the countries the current player may pick; they pulse yellow and only they can be picked.
+- `onpick(code)`: called when a country is clicked or tapped (a drag doesn't count).
+
+Try it at `/board`. The zoom and pan maths is in `src/lib/board.ts`.
+
 ## Accounts
 Email + password, written by hand (no auth library):
 - `src/lib/password.ts`: PBKDF2-SHA256 hashing with the built-in Web Crypto API.
