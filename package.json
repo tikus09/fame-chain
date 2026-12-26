@@ -15,7 +15,9 @@
     "preview": "astro preview",
     "deploy": "npm run build && wrangler deploy",
     "astro": "astro",
-    "generate-types": "wrangler types"
+    "generate-types": "wrangler types",
+    "db:migrate:local": "wrangler d1 migrations apply DB --local",
+    "db:migrate:remote": "wrangler d1 migrations apply DB --remote"
   },
   "dependencies": {
     "@astrojs/cloudflare": "^14.4.8",

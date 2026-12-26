@@ -1,0 +1,49 @@
+---
+import Base from '../layouts/Base.astro';
+import SignUpForm from '../components/SignUpForm.svelte';
+import { safeLocalPath } from '../lib/request';
+
+// Where to go after signing up (/signup?next=/me), only on our own site.
+const next = safeLocalPath(Astro.url.searchParams.get('next'), '/');
+
+// Already logged in? No need for this page.
+if (Astro.locals.user) {
+	return Astro.redirect(next);
+}
+const loginHref = next === '/' ? '/login' : `/login?next=${encodeURIComponent(next)}`;
+---
+
+<Base title="Sign up">
+	<div class="auth-page">
+		<section class="panel" aria-labelledby="signup-heading">
+			<h1 id="signup-heading">Create your account</h1>
+			<p class="muted">Every player needs one to join a table.</p>
+			<SignUpForm client:load next={next} />
+		</section>
+		<p class="switch">Already have an account? <a href={loginHref}>Log in</a></p>
+	</div>
+</Base>
+
+<style>
+	.auth-page {
+		width: 100%;
+		max-width: 26rem;
+		margin: var(--space-6) auto var(--space-12);
+		padding: 0 var(--space-4);
+	}
+	h1 {
+		margin: 0 0 var(--space-2);
+		font-size: var(--text-2xl);
+	}
+	p.muted {
+		margin: 0 0 var(--space-6);
+	}
+	.switch {
+		margin-top: var(--space-6);
+		text-align: center;
+		font-weight: var(--weight-semibold);
+	}
+	.switch a {
+		color: #fff;
+	}
+</style>

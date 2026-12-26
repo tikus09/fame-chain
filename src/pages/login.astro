@@ -1,0 +1,51 @@
+---
+import Base from '../layouts/Base.astro';
+import LogInForm from '../components/LogInForm.svelte';
+import { safeLocalPath } from '../lib/request';
+
+// Where to go after logging in: /login?next=/me comes back to /me.
+// Only addresses on our own site are allowed (checked here, on the server).
+const next = safeLocalPath(Astro.url.searchParams.get('next'), '/');
+
+// Already logged in? No need for this page.
+if (Astro.locals.user) {
+	return Astro.redirect(next);
+}
+const signupHref = next === '/' ? '/signup' : `/signup?next=${encodeURIComponent(next)}`;
+---
+
+<Base title="Log in">
+	<div class="auth-page">
+		<section class="panel" aria-labelledby="login-heading">
+			<h1 id="login-heading">Log in</h1>
+			<p class="muted">Welcome back. The world is waiting to be claimed.</p>
+			{/* client:load: show the form right away, then make it work in the browser. */}
+			<LogInForm client:load next={next} />
+		</section>
+		<p class="switch">New here? <a href={signupHref}>Create an account</a></p>
+	</div>
+</Base>
+
+<style>
+	.auth-page {
+		width: 100%;
+		max-width: 26rem;
+		margin: var(--space-6) auto var(--space-12);
+		padding: 0 var(--space-4);
+	}
+	h1 {
+		margin: 0 0 var(--space-2);
+		font-size: var(--text-2xl);
+	}
+	p.muted {
+		margin: 0 0 var(--space-6);
+	}
+	.switch {
+		margin-top: var(--space-6);
+		text-align: center;
+		font-weight: var(--weight-semibold);
+	}
+	.switch a {
+		color: #fff;
+	}
+</style>

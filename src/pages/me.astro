@@ -1,0 +1,97 @@
+---
+// Your account: only for logged-in players.
+import Base from '../layouts/Base.astro';
+import DisplayNameForm from '../components/DisplayNameForm.svelte';
+
+const { user, session } = Astro.locals;
+
+// Not logged in? Go to the log-in page, and come back here afterwards.
+// (This check runs on the server, so the page content is never sent.)
+if (!user || !session) {
+	return Astro.redirect('/login?next=/me');
+}
+
+// Personal data: tell browsers and caches not to keep a copy of this page.
+Astro.response.headers.set('Cache-Control', 'private, no-store');
+
+const saved = Astro.url.searchParams.get('saved') === 'name';
+const formatDate = (date: Date) => date.toLocaleDateString('en-GB', { dateStyle: 'long' });
+---
+
+<Base title="Your account" noindex>
+	<div class="me-page">
+		<h1>Your account</h1>
+
+		<section class="panel" aria-labelledby="name-heading">
+			<h2 id="name-heading">Your name at the table</h2>
+			{
+				saved && (
+					<p class="alert alert-success" role="status">
+						Saved. You’re now <strong>{user.displayName}</strong>.
+					</p>
+				)
+			}
+			<DisplayNameForm client:load current={user.displayName} />
+		</section>
+
+		<section class="panel" aria-labelledby="details-heading">
+			<h2 id="details-heading">Account details</h2>
+			<dl>
+				<div>
+					<dt>Email</dt>
+					<dd>{user.email} <span class="muted private">Only you can see this.</span></dd>
+				</div>
+				<div>
+					<dt>Member since</dt>
+					<dd>{formatDate(user.createdAt)}</dd>
+				</div>
+				<div>
+					<dt>This login expires</dt>
+					<dd>{formatDate(session.expiresAt)} (renews while you keep playing)</dd>
+				</div>
+			</dl>
+		</section>
+	</div>
+</Base>
+
+<style>
+	.me-page {
+		display: grid;
+		gap: var(--space-6);
+		width: 100%;
+		max-width: 36rem;
+		margin: var(--space-6) auto var(--space-12);
+		padding: 0 var(--space-4);
+	}
+	h1 {
+		margin: 0;
+		font-size: var(--text-2xl);
+	}
+	h2 {
+		margin: 0 0 var(--space-4);
+		font-size: var(--text-xl);
+	}
+	.alert {
+		margin-bottom: var(--space-4);
+	}
+	dl {
+		display: grid;
+		gap: var(--space-4);
+		margin: 0;
+	}
+	dt {
+		color: var(--color-ink-muted);
+		font-size: var(--text-sm);
+	}
+	dd {
+		margin: 0;
+		font-weight: var(--weight-semibold);
+		/* Long email addresses wrap instead of overflowing on phones. */
+		overflow-wrap: anywhere;
+	}
+	.private {
+		display: block;
+		font-size: var(--text-sm);
+		font-weight: var(--weight-regular);
+	}
+</style>

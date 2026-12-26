@@ -10,6 +10,16 @@
 	},
 	"observability": {
 		"enabled": true
-	}
-	// D1 (accounts, Phase 1) and Durable Objects (live rooms, Phase 4) get added here later.
+	},
+	"d1_databases": [
+		{
+			// Users and sessions (Phase 1). Later: finished games, suggested people.
+			"binding": "DB",
+			"database_name": "fame-chain-db",
+			"database_id": "e395ec07-a666-4b88-950a-452fda852dc2",
+			// Numbered .sql files. Create one with: npx wrangler d1 migrations create DB <name>
+			"migrations_dir": "migrations"
+		}
+	]
+	// Durable Objects (live rooms, Phase 4) get added here later.
 }

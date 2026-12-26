@@ -10,8 +10,18 @@
 	--color-land: #ffffff; /* unclaimed countries */
 	--color-border: #000000; /* country borders */
 	--color-gold: #b89d33; /* inset frames */
+	--color-table-dark: #85004b; /* hover on magenta buttons */
 	--color-text: #ffffff;
 	--color-ink: #1a1a1a; /* dark text on light colours */
+
+	/* ---------- Panels and forms (white cards on the table) ---------- */
+	--color-panel: #ffffff;
+	--color-panel-soft: #fbeef4; /* hover on white buttons */
+	--color-ink-muted: #5c5560; /* 7.1 on white */
+	--color-line-strong: #8a8290; /* form field borders: 3.6 on white */
+	--color-focus: #00a1d8; /* keyboard focus ring (history & science blue) */
+	--color-danger: #b3261e; /* error text: 6.0 on its pink alert */
+	--color-success: #2f6b12; /* 6.1 on its green alert */
 
 	/* ---------- Card categories ---------- */
 	--cat-athletes: #75bc3f;
@@ -35,6 +45,12 @@
 	--weight-semibold: 600;
 	--weight-bold: 700;
 
+	--text-sm: 0.875rem;
+	--text-base: 1rem;
+	--text-lg: 1.25rem;
+	--text-xl: 1.5rem;
+	--text-2xl: 2rem;
+
 	/* ---------- Spacing ---------- */
 	--space-1: 0.25rem;
 	--space-2: 0.5rem;
@@ -46,5 +62,8 @@
 
 	/* ---------- Shapes ---------- */
 	--radius-card: 0.75rem;
+	--radius-panel: 1.25rem;
+	--radius-control: 0.625rem;
+	--tap-target: 2.75rem; /* 44px: comfortable to tap on a phone */
 	--shadow-card: 0 0.5rem 1.25rem rgb(0 0 0 / 0.35);
 }
