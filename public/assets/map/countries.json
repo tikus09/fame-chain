@@ -1266,7 +1266,8 @@
   ],
   "MDV": [
    "LKA",
-   "MDG"
+   "MDG",
+   "SYC"
   ],
   "MNG": [
    "CHN",
@@ -1328,7 +1329,6 @@
   ],
   "LKA": [
    "IND",
-   "MDG",
    "MDV"
   ],
   "SYR": [
@@ -1568,7 +1568,6 @@
   ],
   "MDG": [
    "FRA",
-   "LKA",
    "MDV",
    "MOZ",
    "SYC"
@@ -1658,7 +1657,8 @@
    "MRT"
   ],
   "SYC": [
-   "MDG"
+   "MDG",
+   "MDV"
   ],
   "SLE": [
    "GIN",
@@ -3697,11 +3697,6 @@
    "by": "sea"
   },
   {
-   "a": "MDG",
-   "b": "LKA",
-   "by": "sea"
-  },
-  {
    "a": "MWI",
    "b": "MOZ",
    "by": "land"
@@ -3730,6 +3725,11 @@
    "a": "MYS",
    "b": "THA",
    "by": "land"
+  },
+  {
+   "a": "MDV",
+   "b": "SYC",
+   "by": "sea"
   },
   {
    "a": "MDV",
