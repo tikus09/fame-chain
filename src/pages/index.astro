@@ -23,8 +23,11 @@ const { user } = Astro.locals;
 		<h1 class="title">Fame Chain</h1>
 		<CardRow cards={cards} />
 
-		{/* Creating and joining rooms comes in Phase 4. */}
+		{/* Creating and joining online rooms comes in Phase 4. */}
 		<div class="account">
+			<a class="btn btn-light" href="/play">
+				Play on one screen
+			</a>
 			{
 				user ? (
 					<p class="welcome">
@@ -32,8 +35,8 @@ const { user } = Astro.locals;
 					</p>
 				) : (
 					<>
-						<a class="btn btn-light" href="/signup">
-							Sign up to play
+						<a class="btn btn-ghost" href="/signup">
+							Sign up
 						</a>
 						<a class="btn btn-ghost" href="/login">
 							Log in

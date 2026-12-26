@@ -43,6 +43,15 @@ zoom (wheel, buttons, pinch), drag to pan, search, and the gold inset boxes.
 
 Try it at `/board`. The zoom and pan maths is in `src/lib/board.ts`.
 
+## The rules engine and the hot-seat game
+- `shared/config.ts`: every tunable number (card odds, timers, peace period, colours, the 18 wildcards).
+- `shared/engine.ts`: the Slow-paced rules as pure functions. Each action (`draw`, `pick`, `submitName`,
+  `resolveCheck`) takes the state and returns a new one, with randomness and the time passed in, so the
+  server can run the same code later. Wildcards, Fame, attacks and alliances are typed stubs for now.
+- `tests/engine.test.ts`: a test for every rule, named after the rulebook section.
+- `/play`: a hot-seat game for 2–5 players on one screen. Accept / Reject buttons stand in for the
+  Wikipedia check until Phase 5. The game is saved in the browser, so a refresh doesn't lose it.
+
 ## Accounts
 Email + password, written by hand (no auth library):
 - `src/lib/password.ts`: PBKDF2-SHA256 hashing with the built-in Web Crypto API.

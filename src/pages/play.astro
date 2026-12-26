@@ -1,0 +1,16 @@
+---
+// Local hot-seat game (Phase 3): 2–5 players on one screen.
+import Base from '../layouts/Base.astro';
+import HotSeat from '../components/play/HotSeat.svelte';
+import map from '../../public/assets/map/countries.json';
+
+const mapData = { codes: map.countries.map((c) => c.code), neighbours: map.neighbours };
+const countryNames = Object.fromEntries(map.countries.map((c) => [c.code, c.name]));
+// The logged-in player's display name goes in the first seat.
+const firstName = Astro.locals.user?.displayName ?? '';
+---
+
+<Base title="Play" description="Play Fame Chain on one screen with 2 to 5 players.">
+	{/* client:only: the game lives in the browser (and is saved there), nothing to show before it loads. */}
+	<HotSeat client:only="svelte" map={mapData} {countryNames} {firstName} />
+</Base>

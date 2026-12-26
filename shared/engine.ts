@@ -1,0 +1,577 @@
+// The Fame Chain rules engine: Slow-paced core (Phase 3).
+//
+// Pure functions only: no DOM, no network, no clock, no Math.random. Everything
+// that changes from run to run (the time, randomness, the map) comes in through
+// `ctx`, so the same code runs in the hot-seat page, in the server (Phase 4)
+// and in the tests. Every action takes the current state and returns a new
+// one; the old state is never changed.
+//
+// Section numbers refer to docs/GAME_RULES.md. Decisions the owner made where
+// the rulebook was open:
+//   - 2.4: only ACCEPTED names count as used; a rejected name can be tried again.
+//   - 2.5: after a failed claim the country simply stays free. The next player
+//          draws as usual and may pick it only if it's a legal pick for them.
+//   - 4.8: until Fame and wildcards exist, a boxed-in player still draws; with a
+//          category card their turn passes with no claim.
+//   - 5.3: until the owner provides the starred countries and continents, every
+//          country is worth 1 point (see STARRED_COUNTRIES / CONTINENT_OF in config).
+import {
+	CATEGORIES,
+	CONFIG,
+	CONTINENT_OF,
+	STARRED_COUNTRIES,
+	WILDCARDS,
+	type Category,
+	type Continent,
+	type WildcardId,
+} from './config';
+
+// ---------------------------------------------------------------------------
+// Types
+// ---------------------------------------------------------------------------
+
+/** The map the engine plays on: from public/assets/map/countries.json. */
+export interface MapData {
+	codes: readonly string[];
+	/** Code → neighbouring codes (land borders and sea routes, 4.4). */
+	neighbours: Readonly<Record<string, readonly string[]>>;
+}
+
+/** Everything that comes from outside: the map, randomness (0 ≤ x < 1) and the time (ms). */
+export interface Ctx {
+	map: MapData;
+	rng: () => number;
+	now: number;
+}
+
+/** Room settings (section 10) that Phase 3 uses. */
+export interface Settings {
+	mode: 'slow';
+	timeLimitMinutes: number;
+	answerSeconds: number;
+	/** Off: Friends & Family cards are drawn again. */
+	friendsFamily: boolean;
+	/** On: claim any free country, no need to be next to yours. */
+	freePlacement: boolean;
+}
+
+export const DEFAULT_SETTINGS: Settings = {
+	mode: 'slow',
+	timeLimitMinutes: CONFIG.timeLimitMinutes,
+	answerSeconds: CONFIG.answerSeconds,
+	friendsFamily: true,
+	freePlacement: false,
+};
+
+export interface Player {
+	id: string;
+	name: string;
+	colour: string;
+	/** Wildcards held (2.2, 2.3: no hand limit). Playing them comes in Phase 6. */
+	hand: WildcardId[];
+	/** The names box (1.6): every person this player has named and had accepted. */
+	names: string[];
+	/** Turns finished, for the peace period (7.1). */
+	turnsTaken: number;
+	/** Fame (section 9), Phase 7. Always 0 for now. */
+	fame: number;
+}
+
+export type Card = { kind: 'category'; category: Category } | { kind: 'wildcard'; wildcard: WildcardId };
+
+/** Where the current turn is (2.1). */
+export type Step =
+	| { name: 'draw' }
+	| { name: 'pick'; category: Category }
+	| { name: 'name'; category: Category; country: string; deadline: number }
+	/** Waiting for the answer check (section 3). For now: the Accept / Reject buttons. */
+	| { name: 'check'; category: Category; country: string; person: string }
+	| { name: 'over' };
+
+export type GameEvent =
+	| { type: 'turn'; player: string; at: number }
+	| { type: 'drew'; player: string; card: Card; at: number }
+	| { type: 'boxed-in'; player: string; at: number }
+	| { type: 'picked'; player: string; country: string; at: number }
+	| { type: 'claimed'; player: string; country: string; person: string; category: Category; at: number }
+	| { type: 'failed'; player: string; country: string; reason: 'rejected' | 'time'; person?: string; at: number }
+	| { type: 'time-up'; at: number }
+	| { type: 'game-over'; winners: string[]; at: number };
+
+export interface Standing {
+	player: string;
+	score: number;
+	countries: number;
+	chain: number;
+}
+
+export interface GameResult {
+	/** One winner, or several when they share the win (5.5). */
+	winners: string[];
+	/** Best first. */
+	standings: Standing[];
+}
+
+export interface GameState {
+	settings: Settings;
+	/** In seat order (the order they joined, which sets their colour). */
+	players: Player[];
+	/** Player ids in turn order, picked at random at the start (1.5). */
+	turnOrder: string[];
+	/** Index into turnOrder of whose turn it is. */
+	turnIndex: number;
+	/** How many turns have started, counting from 1. */
+	turn: number;
+	step: Step;
+	/** Country code → owner's player id. Free countries aren't listed. */
+	owners: Record<string, string>;
+	/** Normalized name → who named them and how they wrote it (2.4). */
+	usedNames: Record<string, { player: string; person: string }>;
+	/** The last failed claim (2.5): that country stayed free. Cleared on the next pick. */
+	lastFailed: { country: string; player: string } | null;
+	startedAt: number;
+	/** When the time limit runs out (5). */
+	endsAt: number;
+	/** The time ran out: this turn is the last one (5.4). */
+	timeUp: boolean;
+	result: GameResult | null;
+	log: GameEvent[];
+}
+
+export type ErrorCode =
+	| 'invalid-setup'
+	| 'game-over'
+	| 'not-your-turn'
+	| 'wrong-step'
+	| 'country-not-allowed'
+	| 'name-empty'
+	| 'name-used'
+	| 'peace-period'
+	| 'not-implemented';
+
+/** What every action returns: the new state, and an error if the action wasn't allowed. */
+export interface Outcome {
+	state: GameState;
+	error?: { code: ErrorCode; message: string };
+}
+
+const fail = (state: GameState, code: ErrorCode, message: string): Outcome => ({ state, error: { code, message } });
+
+// ---------------------------------------------------------------------------
+// Setup
+// ---------------------------------------------------------------------------
+
+export interface PlayerSetup {
+	name: string;
+	colour: string;
+}
+
+/** Starts a game: checks the players, shuffles the turn order (1.5) and starts the clock. */
+export function createGame(
+	players: readonly PlayerSetup[],
+	settings: Settings,
+	ctx: Pick<Ctx, 'rng' | 'now'>,
+): { state?: GameState; error?: { code: 'invalid-setup'; message: string } } {
+	const invalid = (message: string) => ({ error: { code: 'invalid-setup' as const, message } });
+	if (players.length < CONFIG.minPlayers || players.length > CONFIG.maxPlayers) {
+		return invalid(`A game needs ${CONFIG.minPlayers} to ${CONFIG.maxPlayers} players.`);
+	}
+	const names = players.map((p) => p.name.trim());
+	if (names.some((n) => n.length === 0)) return invalid('Every player needs a name.');
+	if (new Set(names.map((n) => n.toLowerCase())).size !== names.length) return invalid('Every player needs a different name.');
+	if (new Set(players.map((p) => p.colour.toLowerCase())).size !== players.length) {
+		return invalid('Every player needs a different colour.');
+	}
+	if (
+		!Number.isFinite(settings.timeLimitMinutes) ||
+		settings.timeLimitMinutes < CONFIG.timeLimitMinutesMin ||
+		settings.timeLimitMinutes > CONFIG.timeLimitMinutesMax
+	) {
+		return invalid(`The time limit must be ${CONFIG.timeLimitMinutesMin} to ${CONFIG.timeLimitMinutesMax} minutes.`);
+	}
+	if (!(CONFIG.answerSecondsOptions as readonly number[]).includes(settings.answerSeconds)) {
+		return invalid(`The answer timer must be ${CONFIG.answerSecondsOptions.join(', ')} seconds.`);
+	}
+
+	const seated: Player[] = players.map((p, i) => ({
+		id: `p${i + 1}`,
+		name: names[i],
+		colour: p.colour,
+		hand: [],
+		names: [],
+		turnsTaken: 0,
+		fame: 0,
+	}));
+	const turnOrder = shuffle(
+		seated.map((p) => p.id),
+		ctx.rng,
+	);
+	return {
+		state: {
+			settings: { ...settings },
+			players: seated,
+			turnOrder,
+			turnIndex: 0,
+			turn: 1,
+			step: { name: 'draw' },
+			owners: {},
+			usedNames: {},
+			lastFailed: null,
+			startedAt: ctx.now,
+			endsAt: ctx.now + settings.timeLimitMinutes * 60_000,
+			timeUp: false,
+			result: null,
+			log: [{ type: 'turn', player: turnOrder[0], at: ctx.now }],
+		},
+	};
+}
+
+/** Fisher–Yates shuffle with the given randomness. */
+export function shuffle<T>(items: readonly T[], rng: () => number): T[] {
+	const out = [...items];
+	for (let i = out.length - 1; i > 0; i--) {
+		const j = Math.floor(rng() * (i + 1));
+		[out[i], out[j]] = [out[j], out[i]];
+	}
+	return out;
+}
+
+// ---------------------------------------------------------------------------
+// Reading the state
+// ---------------------------------------------------------------------------
+
+export const currentPlayerId = (state: GameState): string => state.turnOrder[state.turnIndex];
+export const getPlayer = (state: GameState, id: string): Player => state.players.find((p) => p.id === id)!;
+export const countriesOf = (state: GameState, playerId: string): string[] =>
+	Object.keys(state.owners).filter((code) => state.owners[code] === playerId);
+
+/**
+ * The free countries a player may pick (section 4): anywhere for their first
+ * country (4.2), otherwise only countries next to one they own (4.3, 4.4).
+ * With free placement on (section 10), any free country.
+ */
+export function claimableCountries(state: GameState, playerId: string, map: MapData): string[] {
+	const isFree = (code: string) => !(code in state.owners);
+	const mine = countriesOf(state, playerId);
+	if (state.settings.freePlacement || mine.length === 0) return map.codes.filter(isFree);
+	const out = new Set<string>();
+	for (const code of mine) for (const n of map.neighbours[code] ?? []) if (isFree(n)) out.add(n);
+	return [...out];
+}
+
+/** 4.7: the size of a player's largest group of connected countries. */
+export function largestChain(owned: readonly string[], map: MapData): number {
+	const mine = new Set(owned);
+	const seen = new Set<string>();
+	let best = 0;
+	for (const start of mine) {
+		if (seen.has(start)) continue;
+		let size = 0;
+		const queue = [start];
+		seen.add(start);
+		while (queue.length > 0) {
+			const code = queue.pop()!;
+			size++;
+			for (const n of map.neighbours[code] ?? []) {
+				if (mine.has(n) && !seen.has(n)) {
+					seen.add(n);
+					queue.push(n);
+				}
+			}
+		}
+		best = Math.max(best, size);
+	}
+	return best;
+}
+
+/**
+ * 5.3 Empire Score: 1 point per country (2 for starred ones), plus a bonus for
+ * each whole continent. Stars and continents are empty until the owner provides them.
+ */
+export function empireScore(
+	owned: readonly string[],
+	starred: readonly string[] = STARRED_COUNTRIES,
+	continentOf: Readonly<Record<string, Continent>> = CONTINENT_OF,
+): number {
+	const stars = new Set(starred);
+	let score = owned.reduce((sum, code) => sum + (stars.has(code) ? CONFIG.starredPoints : 1), 0);
+	const mine = new Set(owned);
+	for (const continent of Object.keys(CONFIG.continentBonus) as Continent[]) {
+		const members = Object.keys(continentOf).filter((code) => continentOf[code] === continent);
+		if (members.length > 0 && members.every((code) => mine.has(code))) score += CONFIG.continentBonus[continent];
+	}
+	return score;
+}
+
+/** 5.3–5.5: standings, best first; the winners are everyone tied at the top on score and then chain. */
+export function computeResult(state: GameState, map: MapData): GameResult {
+	const standings = state.players.map((p): Standing => {
+		const owned = countriesOf(state, p.id);
+		return { player: p.id, score: empireScore(owned), countries: owned.length, chain: largestChain(owned, map) };
+	});
+	standings.sort((a, b) => b.score - a.score || b.chain - a.chain);
+	const top = standings[0];
+	const winners = standings.filter((s) => s.score === top.score && s.chain === top.chain).map((s) => s.player);
+	return { winners, standings };
+}
+
+/** 7.1: attacks are allowed once every player has had 4 turns. */
+export function peaceIsOver(state: GameState): boolean {
+	return state.players.every((p) => p.turnsTaken >= CONFIG.peaceTurnsPerPlayer);
+}
+
+/**
+ * Makes names comparable (2.4): "Lionel  Messi", "lionel messi" and "Lionél Messi."
+ * are the same person. Accents, capitals, punctuation and extra spaces are ignored.
+ */
+export function normalizeName(name: string): string {
+	return name
+		.normalize('NFKD')
+		.replace(/\p{M}/gu, '')
+		.toLowerCase()
+		.replace(/[^\p{L}\p{N}]+/gu, ' ')
+		.trim();
+}
+
+/** Seconds left to name a person (2.1 step 4), or null outside the naming step. */
+export function answerSecondsLeft(state: GameState, now: number): number | null {
+	return state.step.name === 'name' ? Math.max(0, Math.ceil((state.step.deadline - now) / 1000)) : null;
+}
+
+/** Milliseconds left on the game clock (never below 0). */
+export const clockLeft = (state: GameState, now: number): number => Math.max(0, state.endsAt - now);
+
+// ---------------------------------------------------------------------------
+// The deck (1.4)
+// ---------------------------------------------------------------------------
+
+/** Draws one card: each category 18%, a wildcard 10%. With Friends & Family off, those are drawn again. */
+export function drawCard(settings: Settings, rng: () => number): Card {
+	for (;;) {
+		const r = rng();
+		if (r < CONFIG.wildcardChance) {
+			const wildcard = WILDCARDS[Math.min(WILDCARDS.length - 1, Math.floor(rng() * WILDCARDS.length))];
+			return { kind: 'wildcard', wildcard };
+		}
+		const index = Math.min(CATEGORIES.length - 1, Math.floor((r - CONFIG.wildcardChance) / CONFIG.categoryChance));
+		const category = CATEGORIES[index];
+		if (category === 'friends-family' && !settings.friendsFamily) continue;
+		return { kind: 'category', category };
+	}
+}
+
+// ---------------------------------------------------------------------------
+// Time
+// ---------------------------------------------------------------------------
+
+/**
+ * Moves the clock forward to ctx.now: the time limit (5.4: the turn being
+ * played is finished, then the game ends) and the answer timer (2.1 step 6:
+ * time runs out, you get nothing). Every action calls this first; the page
+ * also calls it every second.
+ */
+export function tick(state: GameState, ctx: Ctx): GameState {
+	if (state.step.name === 'over') return state;
+	let next = state;
+	if (!next.timeUp && ctx.now >= next.endsAt) {
+		next = { ...next, timeUp: true, log: [...next.log, { type: 'time-up', at: next.endsAt }] };
+	}
+	if (next.step.name === 'name' && ctx.now >= next.step.deadline) {
+		const { country } = next.step;
+		const player = currentPlayerId(next);
+		next = {
+			...next,
+			lastFailed: { country, player },
+			log: [...next.log, { type: 'failed', player, country, reason: 'time', at: next.step.deadline }],
+		};
+		next = endTurn(next, ctx);
+	}
+	return next;
+}
+
+/** Finishes the current turn (2.1 step 7): the next player's turn, or the end of the game if time is up. */
+function endTurn(state: GameState, ctx: Ctx): GameState {
+	const id = currentPlayerId(state);
+	const players = state.players.map((p) => (p.id === id ? { ...p, turnsTaken: p.turnsTaken + 1 } : p));
+	let next: GameState = { ...state, players };
+	if (next.timeUp) {
+		const result = computeResult(next, ctx.map);
+		return {
+			...next,
+			step: { name: 'over' },
+			result,
+			log: [...next.log, { type: 'game-over', winners: result.winners, at: ctx.now }],
+		};
+	}
+	const turnIndex = (next.turnIndex + 1) % next.turnOrder.length;
+	next = {
+		...next,
+		turnIndex,
+		turn: next.turn + 1,
+		step: { name: 'draw' },
+		log: [...next.log, { type: 'turn', player: next.turnOrder[turnIndex], at: ctx.now }],
+	};
+	return next;
+}
+
+/** Common checks for an action by `playerId` in step `step`. Returns the ticked state and an error, if any. */
+function begin(state: GameState, playerId: string, step: Step['name'], ctx: Ctx): Outcome {
+	const ticked = tick(state, ctx);
+	if (ticked.step.name === 'over') return fail(ticked, 'game-over', 'The game is over.');
+	if (playerId !== currentPlayerId(ticked)) return fail(ticked, 'not-your-turn', 'It isn’t your turn.');
+	if (ticked.step.name !== step) return fail(ticked, 'wrong-step', `You can’t do that now (step: ${ticked.step.name}).`);
+	return { state: ticked };
+}
+
+// ---------------------------------------------------------------------------
+// Turn actions (2.1)
+// ---------------------------------------------------------------------------
+
+/**
+ * Step 2: draw a card. A wildcard goes to your hand and ends your turn (2.2).
+ * A category card moves on to picking a country, unless you have none to pick
+ * (boxed in, 4.8): then your turn passes.
+ */
+export function draw(state: GameState, playerId: string, ctx: Ctx): Outcome {
+	const start = begin(state, playerId, 'draw', ctx);
+	if (start.error) return start;
+	let next = start.state;
+	const card = drawCard(next.settings, ctx.rng);
+	next = { ...next, log: [...next.log, { type: 'drew', player: playerId, card, at: ctx.now }] };
+
+	if (card.kind === 'wildcard') {
+		const players = next.players.map((p) => (p.id === playerId ? { ...p, hand: [...p.hand, card.wildcard] } : p));
+		return { state: endTurn({ ...next, players }, ctx) };
+	}
+	if (claimableCountries(next, playerId, ctx.map).length === 0) {
+		next = { ...next, log: [...next.log, { type: 'boxed-in', player: playerId, at: ctx.now }] };
+		return { state: endTurn(next, ctx) };
+	}
+	return { state: { ...next, step: { name: 'pick', category: card.category } } };
+}
+
+/** Step 3: pick a free country you're allowed to claim (section 4). Starts the answer timer. */
+export function pick(state: GameState, playerId: string, country: string, ctx: Ctx): Outcome {
+	const start = begin(state, playerId, 'pick', ctx);
+	if (start.error) return start;
+	const next = start.state;
+	if (next.step.name !== 'pick') return start;
+	if (!claimableCountries(next, playerId, ctx.map).includes(country)) {
+		const why =
+			country in next.owners
+				? 'That country is already taken.'
+				: ctx.map.codes.includes(country)
+					? 'You can only pick a country next to one you own.'
+					: 'That isn’t a country on the map.';
+		return fail(next, 'country-not-allowed', why);
+	}
+	return {
+		state: {
+			...next,
+			lastFailed: null,
+			step: { name: 'name', category: next.step.category, country, deadline: ctx.now + next.settings.answerSeconds * 1000 },
+			log: [...next.log, { type: 'picked', player: playerId, country, at: ctx.now }],
+		},
+	};
+}
+
+/**
+ * Step 4: name a person. A name that's already been used is refused with a
+ * warning, and you can try another while you have time left (2.4). Otherwise
+ * the answer goes to the check (step 5) and the timer stops.
+ */
+export function submitName(state: GameState, playerId: string, person: string, ctx: Ctx): Outcome {
+	const start = begin(state, playerId, 'name', ctx);
+	if (start.error) return start;
+	const next = start.state;
+	if (next.step.name !== 'name') return start;
+	const key = normalizeName(person);
+	if (!key) return fail(next, 'name-empty', 'Type a name first.');
+	const used = next.usedNames[key];
+	if (used) {
+		const by = getPlayer(next, used.player).name;
+		return fail(next, 'name-used', `${used.person} has already been named by ${by}. Try someone else.`);
+	}
+	return {
+		state: { ...next, step: { name: 'check', category: next.step.category, country: next.step.country, person: person.trim() } },
+	};
+}
+
+/**
+ * Steps 5 and 6: the answer check. For now the Accept / Reject buttons decide;
+ * Phase 5 replaces them with the Wikipedia check and the Friends & Family vote.
+ * Accepted: the country is yours and the name goes in your names box.
+ * Rejected: you get nothing and the country stays free (2.5: the next player may try it).
+ */
+export function resolveCheck(state: GameState, playerId: string, accepted: boolean, ctx: Ctx): Outcome {
+	// The check isn't timed by the answer timer, but the game clock still runs.
+	const start = begin(state, playerId, 'check', ctx);
+	if (start.error) return start;
+	let next = start.state;
+	if (next.step.name !== 'check') return start;
+	const { country, person, category } = next.step;
+
+	if (accepted) {
+		const players = next.players.map((p) => (p.id === playerId ? { ...p, names: [...p.names, person] } : p));
+		next = {
+			...next,
+			players,
+			owners: { ...next.owners, [country]: playerId },
+			usedNames: { ...next.usedNames, [normalizeName(person)]: { player: playerId, person } },
+			log: [...next.log, { type: 'claimed', player: playerId, country, person, category, at: ctx.now }],
+		};
+	} else {
+		next = {
+			...next,
+			lastFailed: { country, player: playerId },
+			log: [...next.log, { type: 'failed', player: playerId, country, reason: 'rejected', person, at: ctx.now }],
+		};
+	}
+	return { state: endTurn(next, ctx) };
+}
+
+// ---------------------------------------------------------------------------
+// Stubs for later phases. They exist so the types are settled; they refuse for now.
+// ---------------------------------------------------------------------------
+
+/** 6: play a wildcard from your hand at the start of your turn (Phase 6). */
+export function playWildcard(state: GameState, playerId: string, wildcard: WildcardId, ctx: Ctx): Outcome {
+	const start = begin(state, playerId, 'draw', ctx);
+	if (start.error) return start;
+	if (!getPlayer(start.state, playerId).hand.includes(wildcard)) {
+		return fail(start.state, 'wrong-step', 'You don’t have that wildcard.');
+	}
+	return fail(start.state, 'not-implemented', 'Playing wildcards comes in a later phase.');
+}
+
+/** 7 and 9.4: attack another player's country (Phase 7). Refused during the peace period (7.1). */
+export function attack(state: GameState, playerId: string, target: string, ctx: Ctx): Outcome {
+	const start = begin(state, playerId, 'draw', ctx);
+	if (start.error) return start;
+	if (!peaceIsOver(start.state)) {
+		return fail(start.state, 'peace-period', `No attacks until every player has had ${CONFIG.peaceTurnsPerPlayer} turns.`);
+	}
+	void target;
+	return fail(start.state, 'not-implemented', 'Attacks come in a later phase.');
+}
+
+/** 9.4–9.6: buy something in the shop with Fame (Phase 7). */
+export type ShopItem =
+	| { kind: 'upgrade'; upgrade: 'veterans' | 'scouts' | 'blitzkrieg' | 'navy' }
+	| { kind: 'defence'; country: string; defence: 'wall' | 'fort' | 'castle' | 'reinforcements' }
+	| { kind: 'wildcard' }
+	| { kind: 're-roll' }
+	| { kind: 'extra-time' };
+
+export function buy(state: GameState, playerId: string, item: ShopItem, ctx: Ctx): Outcome {
+	void playerId;
+	void item;
+	return fail(tick(state, ctx), 'not-implemented', 'Fame and the shop come in a later phase.');
+}
+
+/** 8: offer another player an alliance (Phase 7; normally through the Alliance wildcard). */
+export function offerAlliance(state: GameState, playerId: string, to: string, ctx: Ctx): Outcome {
+	void playerId;
+	void to;
+	return fail(tick(state, ctx), 'not-implemented', 'Alliances come in a later phase.');
+}

@@ -863,7 +863,9 @@
   "DNK": [
    "CAN",
    "DEU",
+   "ISL",
    "NOR",
+   "SCT",
    "SWE"
   ],
   "EST": [
@@ -878,21 +880,30 @@
   "FRA": [
    "AND",
    "ATG",
+   "AUS",
    "BEL",
    "BRA",
+   "CAN",
    "CHE",
+   "COM",
    "DEU",
    "DMA",
    "ENG",
    "ESP",
+   "FJI",
    "ITA",
+   "KIR",
    "LCA",
    "LUX",
    "MCO",
    "MDG",
    "MUS",
+   "NLD",
    "SUR",
-   "VUT"
+   "TON",
+   "TUV",
+   "VUT",
+   "WSM"
   ],
   "DEU": [
    "AUT",
@@ -922,6 +933,7 @@
    "UKR"
   ],
   "ISL": [
+   "DNK",
    "IRL",
    "NOR",
    "SCT"
@@ -990,7 +1002,9 @@
   ],
   "NLD": [
    "BEL",
-   "DEU"
+   "DEU",
+   "FRA",
+   "VEN"
   ],
   "MKD": [
    "ALB",
@@ -1073,6 +1087,7 @@
   ],
   "ESP": [
    "AND",
+   "ENG",
    "FRA",
    "MAR",
    "PRT"
@@ -1184,6 +1199,7 @@
    "PAK"
   ],
   "IDN": [
+   "AUS",
    "MYS",
    "PHL",
    "PNG",
@@ -1460,6 +1476,7 @@
    "SDN"
   ],
   "COM": [
+   "FRA",
    "TZA"
   ],
   "COD": [
@@ -1741,11 +1758,13 @@
    "ZMB"
   ],
   "ATG": [
+   "ENG",
    "FRA",
    "KNA"
   ],
   "BHS": [
    "CUB",
+   "ENG",
    "USA"
   ],
   "BRB": [
@@ -1759,6 +1778,7 @@
   ],
   "CAN": [
    "DNK",
+   "FRA",
    "USA"
   ],
   "CRI": [
@@ -1767,6 +1787,7 @@
   ],
   "CUB": [
    "BHS",
+   "ENG",
    "HTI",
    "JAM",
    "MEX",
@@ -1797,6 +1818,7 @@
   "HTI": [
    "CUB",
    "DOM",
+   "ENG",
    "JAM"
   ],
   "HND": [
@@ -1807,6 +1829,7 @@
   ],
   "JAM": [
    "CUB",
+   "ENG",
    "HTI"
   ],
   "MEX": [
@@ -1824,7 +1847,8 @@
    "CRI"
   ],
   "KNA": [
-   "ATG"
+   "ATG",
+   "ENG"
   ],
   "LCA": [
    "BRB",
@@ -1845,13 +1869,17 @@
    "CAN",
    "CUB",
    "DOM",
+   "FSM",
    "MEX",
-   "RUS"
+   "PLW",
+   "RUS",
+   "WSM"
   ],
   "ARG": [
    "BOL",
    "BRA",
    "CHL",
+   "ENG",
    "PRY",
    "URY"
   ],
@@ -1921,24 +1949,30 @@
   "VEN": [
    "BRA",
    "COL",
-   "GUY"
+   "GUY",
+   "NLD"
   ],
   "AUS": [
+   "FRA",
+   "IDN",
    "NZL",
    "PNG"
   ],
   "FSM": [
    "MHL",
    "NRU",
-   "PLW"
+   "PLW",
+   "USA"
   ],
   "FJI": [
+   "FRA",
    "TON",
    "TUV",
    "VUT",
    "WSM"
   ],
   "KIR": [
+   "FRA",
    "MHL",
    "NRU",
    "TUV"
@@ -1954,10 +1988,12 @@
   ],
   "NZL": [
    "AUS",
-   "TON"
+   "TON",
+   "WSM"
   ],
   "PLW": [
-   "FSM"
+   "FSM",
+   "USA"
   ],
   "PNG": [
    "AUS",
@@ -1966,8 +2002,11 @@
   ],
   "WSM": [
    "FJI",
+   "FRA",
+   "NZL",
    "TON",
-   "TUV"
+   "TUV",
+   "USA"
   ],
   "SLB": [
    "NRU",
@@ -1976,11 +2015,13 @@
   ],
   "TON": [
    "FJI",
+   "FRA",
    "NZL",
    "WSM"
   ],
   "TUV": [
    "FJI",
+   "FRA",
    "KIR",
    "WSM"
   ],
@@ -1995,11 +2036,20 @@
    "JOR"
   ],
   "ENG": [
+   "ARG",
+   "ATG",
+   "BHS",
+   "CUB",
+   "ESP",
    "FRA",
+   "HTI",
+   "JAM",
+   "KNA",
    "SCT",
    "WLS"
   ],
   "SCT": [
+   "DNK",
    "ENG",
    "IRL",
    "ISL",
@@ -2128,6 +2178,11 @@
   },
   {
    "a": "ATG",
+   "b": "ENG",
+   "by": "territory"
+  },
+  {
+   "a": "ATG",
    "b": "FRA",
    "by": "sea"
   },
@@ -2150,6 +2205,11 @@
    "a": "ARG",
    "b": "CHL",
    "by": "land"
+  },
+  {
+   "a": "ARG",
+   "b": "ENG",
+   "by": "territory"
   },
   {
    "a": "ARG",
@@ -2180,6 +2240,16 @@
    "a": "ARM",
    "b": "TUR",
    "by": "land"
+  },
+  {
+   "a": "AUS",
+   "b": "FRA",
+   "by": "territory"
+  },
+  {
+   "a": "AUS",
+   "b": "IDN",
+   "by": "territory"
   },
   {
    "a": "AUS",
@@ -2255,6 +2325,11 @@
    "a": "BHS",
    "b": "CUB",
    "by": "sea"
+  },
+  {
+   "a": "BHS",
+   "b": "ENG",
+   "by": "territory"
   },
   {
    "a": "BHS",
@@ -2603,6 +2678,11 @@
   },
   {
    "a": "CAN",
+   "b": "FRA",
+   "by": "territory"
+  },
+  {
+   "a": "CAN",
    "b": "USA",
    "by": "land"
   },
@@ -2758,6 +2838,11 @@
   },
   {
    "a": "COM",
+   "b": "FRA",
+   "by": "territory"
+  },
+  {
+   "a": "COM",
    "b": "TZA",
    "by": "sea"
   },
@@ -2790,6 +2875,11 @@
    "a": "HRV",
    "b": "SVN",
    "by": "land"
+  },
+  {
+   "a": "CUB",
+   "b": "ENG",
+   "by": "territory"
   },
   {
    "a": "CUB",
@@ -2878,8 +2968,18 @@
   },
   {
    "a": "DNK",
+   "b": "ISL",
+   "by": "territory"
+  },
+  {
+   "a": "DNK",
    "b": "NOR",
    "by": "sea"
+  },
+  {
+   "a": "DNK",
+   "b": "SCT",
+   "by": "territory"
   },
   {
    "a": "DNK",
@@ -2978,8 +3078,28 @@
   },
   {
    "a": "ENG",
+   "b": "HTI",
+   "by": "territory"
+  },
+  {
+   "a": "ENG",
+   "b": "JAM",
+   "by": "territory"
+  },
+  {
+   "a": "ENG",
+   "b": "KNA",
+   "by": "territory"
+  },
+  {
+   "a": "ENG",
    "b": "SCT",
    "by": "land"
+  },
+  {
+   "a": "ENG",
+   "b": "ESP",
+   "by": "territory"
   },
   {
    "a": "ENG",
@@ -3062,6 +3182,16 @@
    "by": "sea"
   },
   {
+   "a": "FSM",
+   "b": "USA",
+   "by": "territory"
+  },
+  {
+   "a": "FJI",
+   "b": "FRA",
+   "by": "territory"
+  },
+  {
    "a": "FJI",
    "b": "WSM",
    "by": "sea"
@@ -3108,6 +3238,11 @@
   },
   {
    "a": "FRA",
+   "b": "KIR",
+   "by": "territory"
+  },
+  {
+   "a": "FRA",
    "b": "LUX",
    "by": "land"
   },
@@ -3128,8 +3263,18 @@
   },
   {
    "a": "FRA",
+   "b": "NLD",
+   "by": "territory"
+  },
+  {
+   "a": "FRA",
    "b": "LCA",
    "by": "sea"
+  },
+  {
+   "a": "FRA",
+   "b": "WSM",
+   "by": "territory"
   },
   {
    "a": "FRA",
@@ -3145,6 +3290,16 @@
    "a": "FRA",
    "b": "CHE",
    "by": "land"
+  },
+  {
+   "a": "FRA",
+   "b": "TON",
+   "by": "territory"
+  },
+  {
+   "a": "FRA",
+   "b": "TUV",
+   "by": "territory"
   },
   {
    "a": "FRA",
@@ -3842,6 +3997,16 @@
    "by": "sea"
   },
   {
+   "a": "NLD",
+   "b": "VEN",
+   "by": "territory"
+  },
+  {
+   "a": "NZL",
+   "b": "WSM",
+   "by": "territory"
+  },
+  {
    "a": "NZL",
    "b": "TON",
    "by": "sea"
@@ -3900,6 +4065,11 @@
    "a": "OMN",
    "b": "YEM",
    "by": "land"
+  },
+  {
+   "a": "PLW",
+   "b": "USA",
+   "by": "territory"
   },
   {
    "a": "PNG",
@@ -3980,6 +4150,11 @@
    "a": "WSM",
    "b": "TUV",
    "by": "sea"
+  },
+  {
+   "a": "WSM",
+   "b": "USA",
+   "by": "territory"
   },
   {
    "a": "SAU",
