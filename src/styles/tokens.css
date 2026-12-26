@@ -17,6 +17,7 @@
 	/* ---------- Panels and forms (white cards on the table) ---------- */
 	--color-panel: #ffffff;
 	--color-panel-soft: #fbeef4; /* hover on white buttons */
+	--color-panel-dim: #8f0051; /* darker magenta panels on the table (board page) */
 	--color-ink-muted: #5c5560; /* 7.1 on white */
 	--color-line-strong: #8a8290; /* form field borders: 3.6 on white */
 	--color-focus: #00a1d8; /* keyboard focus ring (history & science blue) */

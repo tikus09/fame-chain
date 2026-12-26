@@ -1,0 +1,28 @@
+---
+// Test page for the <Board> component (Phase 2). Not linked from the site.
+import Base from '../layouts/Base.astro';
+import BoardDemo from '../components/BoardDemo.svelte';
+import map from '../../public/assets/map/countries.json';
+
+const neighbours = map.neighbours as Record<string, string[]>;
+---
+
+<Base title="Board" noindex>
+	<div class="board-page">
+		<h1>Fame Chain board</h1>
+		<BoardDemo client:load neighbours={neighbours} />
+	</div>
+</Base>
+
+<style>
+	.board-page {
+		max-width: 1400px;
+		margin: 0 auto;
+		padding: 8px 16px 0;
+	}
+	h1 {
+		margin: 0 0 12px;
+		font-size: clamp(30px, 4vw, 44px);
+		line-height: 1.05;
+	}
+</style>
