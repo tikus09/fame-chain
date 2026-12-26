@@ -90,8 +90,16 @@ export const CONFIG = {
 	/** 7.1 and 11: nobody can attack until every player has had this many turns. */
 	peaceTurnsPerPlayer: 4,
 
-	/** 3.4 and 11: Friends & Family voting time (the vote itself comes in Phase 5). */
+	/** 3.4 and 11: Friends & Family voting time. */
 	friendsFamilyVoteSeconds: 10,
+	/**
+	 * Online rooms until Phase 5: the other players vote on every answer, with this
+	 * timer (a missing vote counts as yes). Same as the Friends & Family vote.
+	 */
+	voteSeconds: 10,
+
+	/** Online rooms: room codes are this long (1.2). */
+	roomCodeLength: 5,
 
 	/** 2.3 and 11: no hand limit. */
 	handLimit: Infinity,

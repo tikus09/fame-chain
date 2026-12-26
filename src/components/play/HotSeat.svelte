@@ -3,7 +3,7 @@
 	// The game is saved in this browser after every move, so a refresh doesn't lose it.
 	import { onMount } from 'svelte';
 	import Setup from './Setup.svelte';
-	import Table from './Table.svelte';
+	import HotSeatGame from './HotSeatGame.svelte';
 	import type { GameState, MapData } from '../../../shared/engine';
 
 	interface Props {
@@ -51,7 +51,7 @@
 </script>
 
 {#if game}
-	<Table {game} {map} {countryNames} onchange={update} onquit={quit} />
+	<HotSeatGame {game} {map} {countryNames} onchange={update} onquit={quit} />
 {:else if ready && saved}
 	<div class="resume panel">
 		<h1>Carry on?</h1>
