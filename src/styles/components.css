@@ -1,0 +1,138 @@
+/*
+ * Shared building blocks: panels, form fields, buttons, alerts.
+ * They use the tokens from tokens.css.
+ */
+
+/* ---------- Panel: a white card on the magenta table ---------- */
+.panel {
+	background: var(--color-panel);
+	color: var(--color-ink);
+	border-radius: var(--radius-panel);
+	box-shadow: var(--shadow-card);
+	padding: var(--space-6);
+}
+
+.muted {
+	color: var(--color-ink-muted);
+}
+
+/* ---------- Forms ---------- */
+.stack {
+	display: grid;
+	gap: var(--space-4);
+}
+
+.field {
+	display: grid;
+	gap: var(--space-1);
+}
+
+.field-label {
+	font-weight: var(--weight-semibold);
+}
+
+.field-hint {
+	margin: 0;
+	font-size: var(--text-sm);
+	color: var(--color-ink-muted);
+}
+
+.input {
+	width: 100%;
+	min-height: var(--tap-target);
+	padding: var(--space-2) var(--space-3);
+	border: 2px solid var(--color-line-strong);
+	border-radius: var(--radius-control);
+	background: #fff;
+	color: var(--color-ink);
+}
+
+.input:focus-visible {
+	outline: 3px solid var(--color-focus);
+	outline-offset: 1px;
+	border-color: var(--color-ink);
+}
+
+/* ---------- Buttons ---------- */
+.btn {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: var(--space-2);
+	min-height: var(--tap-target);
+	padding: 0 var(--space-4);
+	border: 2px solid transparent;
+	border-radius: var(--radius-control);
+	font-weight: var(--weight-semibold);
+	text-decoration: none;
+	cursor: pointer;
+}
+
+.btn:focus-visible {
+	outline: 3px solid var(--color-focus);
+	outline-offset: 2px;
+}
+
+.btn:disabled {
+	opacity: 0.6;
+	cursor: progress;
+}
+
+/* Main action: magenta (on white panels) */
+.btn-primary {
+	background: var(--color-table);
+	color: #fff;
+}
+.btn-primary:hover {
+	background: var(--color-table-dark);
+}
+
+/* On the magenta table: a white button */
+.btn-light {
+	background: #fff;
+	color: var(--color-table);
+}
+.btn-light:hover {
+	background: var(--color-panel-soft);
+}
+
+/* Quiet button: just an outline */
+.btn-ghost {
+	background: transparent;
+	color: inherit;
+	border-color: currentColor;
+}
+
+.btn-block {
+	width: 100%;
+}
+
+/* ---------- Alerts ---------- */
+.alert {
+	margin: 0;
+	padding: var(--space-3) var(--space-4);
+	border-radius: var(--radius-control);
+	border-left: 6px solid currentColor;
+	font-weight: var(--weight-semibold);
+}
+
+.alert-error {
+	background: #fde8e4;
+	color: var(--color-danger);
+}
+
+.alert-success {
+	background: #e6f4dc;
+	color: var(--color-success);
+}
+
+/* ---------- Helpers ---------- */
+/* Hidden on screen, still read out by screen readers. */
+.visually-hidden {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	overflow: hidden;
+	clip: rect(0 0 0 0);
+	white-space: nowrap;
+}

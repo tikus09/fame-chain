@@ -18,11 +18,23 @@ Needs Node.js (version in `.nvmrc`).
 
 ```
 npm install
-npm run dev      # site at http://localhost:4321
-npm test         # Vitest tests
-npm run check    # type check (.astro and .svelte files)
-npm run build    # production build into dist/
+npm run db:migrate:local   # create the tables in your local copy of the database (first time, and after new migrations)
+npm run dev                # site at http://localhost:4321
+npm test                   # Vitest tests
+npm run check              # type check (.astro and .svelte files)
+npm run build              # production build into dist/
 ```
 
 Merging a pull request into `main` deploys to Cloudflare Workers (`.github/workflows/deploy.yml`).
+The deploy first applies any new database migrations to the live D1 database.
 Every pull request runs the type check, tests and build first (`.github/workflows/checks.yml`).
+
+## Accounts
+Email + password, written by hand (no auth library):
+- `src/lib/password.ts`: PBKDF2-SHA256 hashing with the built-in Web Crypto API.
+- `src/lib/session.ts`: sessions in D1. The cookie holds a random token; the database keeps only its SHA-256.
+  Sessions last 30 days and renew while you keep playing.
+- `src/lib/users.ts`: sign up, log in, change display name.
+- `src/middleware.ts`: reads the cookie on every request and sets `Astro.locals.user`.
+- `migrations/`: the D1 tables. Add a change with `npx wrangler d1 migrations create DB <name>`;
+  never edit a migration that is already live.

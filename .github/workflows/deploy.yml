@@ -45,7 +45,14 @@ jobs:
       - name: Test
         run: npm test
 
-      # (Phase 1 adds a "migrate the D1 database" step here, like top4.)
+      # Apply new database migrations (migrations/*.sql) to the real D1 database
+      # BEFORE deploying, so new code never runs without the tables it needs.
+      # Migrations already applied are skipped (Wrangler tracks them in D1).
+      - name: Apply database migrations
+        run: npm run db:migrate:remote
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
 
       # "npm run deploy" = build + "wrangler deploy".
       # Wrangler reads these two environment variables to log in to Cloudflare.
