@@ -428,17 +428,19 @@ describe('4.2–4.4 picking a country', () => {
 		expect(claimableCountries(s, anna, MAP).sort()).toEqual(['A', 'D']);
 	});
 
-	it('4.4: sea routes count as "next to" (real map: Iceland’s only neighbours are by sea)', () => {
+	it('4.4–4.5: sea routes and territories count as "next to" (real map: Iceland has no land borders)', () => {
 		const c = ctx(T0, rngFrom(catR('athletes')), REAL_MAP);
 		let s = newGame();
 		const id = currentPlayerId(s);
 		s = ok(pick(ok(draw(s, id, c)), id, 'ISL', c));
 		s = ok(resolveCheck(ok(submitName(s, id, 'P', c)), id, true, c));
-		const seaNeighbours = realMap.links
-			.filter((l) => l.by === 'sea' && (l.a === 'ISL' || l.b === 'ISL'))
-			.map((l) => (l.a === 'ISL' ? l.b : l.a));
-		expect(seaNeighbours.length).toBeGreaterThan(0);
-		expect(claimableCountries(s, id, REAL_MAP).sort()).toEqual(seaNeighbours.sort());
+		const links = realMap.links.filter((l) => l.a === 'ISL' || l.b === 'ISL');
+		const other = (l: { a: string; b: string }) => (l.a === 'ISL' ? l.b : l.a);
+		expect(links.some((l) => l.by === 'land')).toBe(false);
+		expect(links.filter((l) => l.by === 'sea').map(other).sort()).toEqual(['IRL', 'NOR', 'SCT']);
+		// Denmark, through Greenland and the Faroe Islands (4.5)
+		expect(links.filter((l) => l.by === 'territory').map(other)).toEqual(['DNK']);
+		expect(claimableCountries(s, id, REAL_MAP).sort()).toEqual(links.map(other).sort());
 	});
 
 	it('you can’t pick a country someone owns, or one that isn’t on the map', () => {

@@ -48,8 +48,8 @@ describe('countries.json', () => {
 		expect(oneWay).toEqual([]);
 	});
 
-	it('matches the links list (each link marked land or sea, listed once)', () => {
-		expect(links.filter((l) => l.by !== 'land' && l.by !== 'sea')).toEqual([]);
+	it('matches the links list (each link marked land, sea or territory, listed once)', () => {
+		expect(links.filter((l) => !['land', 'sea', 'territory'].includes(l.by))).toEqual([]);
 		const pairs = links.map((l) => [l.a, l.b].sort().join('-'));
 		expect(pairs.length).toBe(new Set(pairs).size);
 
@@ -62,6 +62,47 @@ describe('countries.json', () => {
 			(code) => [...(fromLinks[code] ?? [])].sort().join() !== [...(neighbours[code] ?? [])].sort().join(),
 		);
 		expect(mismatched).toEqual([]);
+	});
+
+	it('has every border from the rulebook’s territory table (4.5)', () => {
+		// Each row of the table in docs/GAME_RULES.md 4.5: the country, the territory, and the
+		// countries it gives a border with. Some of these were already land or sea links;
+		// the rest are marked "territory".
+		const TABLE: [owner: string, territory: string, borders: string[]][] = [
+			['FRA', 'French Guiana', ['BRA', 'SUR']],
+			['FRA', 'Saint Martin', ['NLD']],
+			['FRA', 'Guadeloupe, Martinique', ['DMA', 'LCA', 'ATG']],
+			['FRA', 'Réunion, Mayotte', ['MUS', 'COM', 'MDG']],
+			['FRA', 'New Caledonia', ['VUT', 'AUS']],
+			['FRA', 'Wallis and Futuna, French Polynesia', ['FJI', 'WSM', 'TON', 'TUV', 'KIR']],
+			['FRA', 'Saint Pierre and Miquelon', ['CAN']],
+			['ENG', 'Gibraltar', ['ESP']],
+			['ENG', 'Falkland Islands', ['ARG']],
+			['ENG', 'Caribbean territories', ['ATG', 'KNA', 'CUB', 'JAM', 'BHS', 'HTI']],
+			['NLD', 'Sint Maarten', ['FRA']],
+			['NLD', 'Aruba, Curaçao, Bonaire', ['VEN']],
+			['USA', 'Alaska', ['CAN', 'RUS']],
+			['USA', 'Puerto Rico, US Virgin Islands', ['DOM']],
+			['USA', 'Guam, Northern Mariana Islands', ['FSM', 'PLW']],
+			['USA', 'American Samoa', ['WSM']],
+			['DNK', 'Greenland', ['CAN', 'ISL']],
+			['DNK', 'Faroe Islands', ['SCT', 'ISL']],
+			['RUS', 'Kaliningrad', ['POL', 'LTU']],
+			['AZE', 'Nakhchivan', ['TUR']],
+			['AGO', 'Cabinda', ['COG']],
+			['ESP', 'Ceuta, Melilla', ['MAR']],
+			['ESP', 'Canary Islands', ['MAR']],
+			['AUS', 'Christmas Island', ['IDN']],
+			['NZL', 'Tokelau', ['WSM']],
+		];
+		const missing = TABLE.flatMap(([owner, territory, borders]) =>
+			borders
+				.filter((b) => !neighbours[owner]?.includes(b) || !neighbours[b]?.includes(owner))
+				.map((b) => `${owner} – ${b} (${territory})`),
+		);
+		expect(missing).toEqual([]);
+		// Every code in the table is a real country.
+		expect(TABLE.flatMap(([o, , bs]) => [o, ...bs]).filter((c) => !codes.has(c))).toEqual([]);
 	});
 
 	it('is one connected map: every country can be reached from every other', () => {
