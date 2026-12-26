@@ -187,6 +187,24 @@
 	const reset = () => (view = clampView([...full], full));
 </script>
 
+<!-- Search sits above the map (as in the preview), so nothing covers the board. -->
+<div class="search">
+	<input
+		type="search"
+		list="board-country-names"
+		placeholder="Find a country"
+		aria-label="Find a country"
+		bind:value={query}
+		onchange={findCountry}
+		disabled={!board}
+	/>
+	<datalist id="board-country-names">
+		{#each names as name (name)}
+			<option value={name}></option>
+		{/each}
+	</datalist>
+</div>
+
 <div class="frame" bind:this={frame} style:--ratio={board ? board.view[2] / board.view[3] : 2}>
 	{#if board}
 		<svg
@@ -266,22 +284,6 @@
 				</g>
 			{/if}
 		</svg>
-
-		<div class="search">
-			<input
-				type="search"
-				list="board-country-names"
-				placeholder="Find a country"
-				aria-label="Find a country"
-				bind:value={query}
-				onchange={findCountry}
-			/>
-			<datalist id="board-country-names">
-				{#each names as name (name)}
-					<option value={name}></option>
-				{/each}
-			</datalist>
-		</div>
 
 		<div class="zoom">
 			<button type="button" aria-label="Zoom in" onclick={() => zoomMiddle(1 / 1.5)}>+</button>
@@ -381,15 +383,15 @@
 	}
 
 	.search {
-		position: absolute;
-		left: 12px;
-		top: 12px;
+		display: flex;
+		justify-content: flex-end;
+		margin-bottom: 10px;
 	}
 	.search input {
 		height: 44px;
-		width: min(220px, 50vw);
+		width: min(220px, 100%);
 		border-radius: 22px;
-		border: 2px solid #000;
+		border: 0;
 		padding: 0 16px;
 		color: #111;
 		background: #fff;
