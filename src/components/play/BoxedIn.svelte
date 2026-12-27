@@ -38,7 +38,10 @@
 		({CONFIG.passageTurns} turns, buy again for more); a <b>Buy-out</b> buys one of their countries that touches yours. They can refuse.
 	</p>
 	{#each passages as p (p.through)}
-		<p class="have">🚪 Passage through {nameOf(p.through)}: {p.turnsLeft} {p.turnsLeft === 1 ? 'turn' : 'turns'} left, this one included.</p>
+		<p class="have">
+			🚪 Your Passage through {nameOf(p.through)}: {p.turnsLeft} {p.turnsLeft === 1 ? 'turn' : 'turns'} left, this one included. Draw a card to claim
+			beyond their countries, or buy more turns.
+		</p>
 	{/each}
 	{#if problem && neighbours.length > 0}
 		<p class="why">{problem}</p>

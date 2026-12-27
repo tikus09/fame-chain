@@ -438,6 +438,11 @@
 			(me === null || me === current.id) &&
 			(step.name === 'draw' || step.name === 'pick' || (step.name === 'name' && actor.id === current.id && purpose !== 'race' && purpose !== 'defend')),
 	);
+	/** 4.8: the player picking holds a Passage: say so where they pick. */
+	const passageHint = $derived.by(() => {
+		const through = (game.passages ?? []).filter((p) => p.player === current.id).map((p) => nameOf(p.through));
+		return through.length ? `, or beyond ${through.join(' and ')}’s countries (Passage)` : '';
+	});
 	const boxedIn = $derived(withFame && step.name === 'draw' && (me === null || me === current.id) && isBoxedIn(game, current.id, map));
 </script>
 
@@ -631,7 +636,7 @@
 							<p class="muted">Everyone sees the category.</p>
 						{/if}
 						{#if effects.played === 'spy'}<p class="muted"><b>Spy:</b> the cards are in the order you chose.</p>{/if}
-						{#if effects.played === 'fortress' || effects.played === 'sabotage' || effects.played === 'reverse'}
+						{#if effects.played === 'fortress' || effects.played === 'sabotage' || effects.played === 'reverse' || effects.played === 'jackpot' || effects.played === 'embargo'}
 							<p class="muted">{WILDCARD_NAMES[effects.played]} played. Now play your turn as usual.</p>
 						{/if}
 						{#if lastDraw?.player === current.id && lastDraw.card.kind === 'wildcard' && effects.played}
@@ -723,7 +728,7 @@
 					{#if canAct}
 						<p>
 							<b>{me ? 'You' : current.name}</b>, pick a free country
-							{firstCountry || game.settings.freePlacement || effects.anywhere ? 'anywhere on the map' : `next to ${me ? 'your' : 'their'} empire`}{effects.anywhere ? ' (Passport)' : ''}. The ones you can
+							{firstCountry || game.settings.freePlacement || effects.anywhere ? 'anywhere on the map' : `next to ${me ? 'your' : 'their'} empire`}{effects.anywhere ? ' (Passport)' : ''}{passageHint}. The ones you can
 							pick are glowing ({claimable.length}).
 						</p>
 						{#if game.lastFailed && claimable.includes(game.lastFailed.country)}

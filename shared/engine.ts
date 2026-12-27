@@ -18,7 +18,7 @@
 //   - Phase 7a (section 9 and 4.8): Fame is collected when a turn starts. Passage goes
 //          "through the neighbour's block" for 2 of your turns (each accepted offer adds 2);
 //          offers only when boxed in, before drawing, at most 3 per turn, 20 s to answer.
-//          Re-roll once per turn (always a category); Extra time once per answer.
+//          Re-roll once per turn (always a different category); Extra time once per answer.
 //          Embargo: the target skips their next Fame collection. Test mode: no peace period.
 import {
 	CATEGORIES,
@@ -1542,8 +1542,8 @@ function ownAnswer(state: Pick<GameState, 'step' | 'turnOrder' | 'turnIndex'>): 
 /**
  * Can `playerId` buy this item now (9.6)? Null if yes, otherwise why not.
  * - Wildcard: before you draw.
- * - Re-roll: once per turn, after drawing a category and before picking a country.
- * - Extra time: once per answer, before picking a country or while naming.
+ * - Re-roll: once per turn, after drawing a category and before picking a country; always a different category.
+ * - Extra time: once per answer, any time before or while you name someone (9.1: the shop comes before drawing).
  */
 export function shopProblem(state: ShopView, playerId: string, item: ShopItemId): string | null {
 	if (!fameOn(state.settings)) return 'The shop is only in Slow-paced and Infinite.';
@@ -1560,7 +1560,7 @@ export function shopProblem(state: ShopView, playerId: string, item: ShopItemId)
 			if (state.turnEffects.reRolled) return 'You’ve already re-rolled this turn.';
 			break;
 		case 'extra-time':
-			if (step !== 'pick' && !ownAnswer(state)) return 'Buy extra time before you pick a country, or while you name someone.';
+			if (step !== 'draw' && step !== 'pick' && !ownAnswer(state)) return 'Buy extra time before you draw, before you pick a country, or while you name someone.';
 			if (state.turnEffects.extraTime) return 'You already have extra time for this answer.';
 			break;
 	}
@@ -1569,13 +1569,14 @@ export function shopProblem(state: ShopView, playerId: string, item: ShopItemId)
 	return null;
 }
 
-/** Draws a category card (Re-roll: never a wildcard). With Friends & Family off, those are drawn again. */
-function drawCategory(settings: Settings, rng: () => number): Category {
-	for (let i = 0; i < 100; i++) {
-		const card = drawCard(settings, rng);
-		if (card.kind === 'category') return card.category;
-	}
-	return 'athletes';
+/**
+ * Re-roll (9.6): a category card that's different from the one you had (never a
+ * wildcard). Every category is equally likely (1.4), so it's one of the others at
+ * random. With Friends & Family off, that one is never drawn.
+ */
+export function rerollCategory(settings: Pick<Settings, 'friendsFamily'>, current: Category, rng: () => number): Category {
+	const others = CATEGORIES.filter((c) => c !== current && (c !== 'friends-family' || settings.friendsFamily));
+	return others[Math.min(others.length - 1, Math.floor(rng() * others.length))];
 }
 
 /** 9.6: buy something in the shop with Fame. The server checks it; everyone sees it in the turn feed. */
@@ -1595,7 +1596,8 @@ export function buy(state: GameState, playerId: string, item: ShopItemId, ctx: C
 			return { state: { ...next, players, log: [...next.log, { ...bought, wildcard }] } };
 		}
 		case 're-roll': {
-			const category = drawCategory(next.settings, ctx.rng);
+			if (next.step.name !== 'pick') return fail(next, 'cannot-buy', 'Re-roll after you draw a category.');
+			const category = rerollCategory(next.settings, next.step.category, ctx.rng);
 			return {
 				state: {
 					...next,

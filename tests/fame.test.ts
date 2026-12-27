@@ -30,6 +30,7 @@ import {
 	pick,
 	PLAYABLE_WILDCARDS,
 	playWildcard,
+	rerollCategory,
 	resolveCheck,
 	respondOffer,
 	shopProblem,
@@ -247,12 +248,12 @@ describe('9.6 the shop', () => {
 		expect(shopProblem(s, 'p1', 'wildcard')).toMatch(/before you draw/);
 	});
 
-	it('Re-roll (2 Fame): after drawing a category, once per turn, always a category', () => {
+	it('Re-roll (2 Fame): after drawing a category, once per turn, always a different category', () => {
 		let s = rich(newGame());
 		expect(shopProblem(s, 'p1', 're-roll')).toMatch(/after you draw/);
 		s = ok(draw(s, 'p1', ctx(T0, rngFrom(catR('athletes')))));
-		// A wildcard is skipped: the redraw is always a category
-		s = ok(buy(s, 'p1', 're-roll', ctx(T0, rngFrom(...wildR('spy'), catR('fictional')))));
+		// One of the 4 others: the last of them is Fictional
+		s = ok(buy(s, 'p1', 're-roll', ctx(T0, rngFrom(0.99))));
 		expect(s.step).toEqual({ name: 'pick', category: 'fictional' });
 		expect(fame(s, 'p1')).toBe(18);
 		expect(getPlayer(s, 'p1').hand).toEqual([]);
@@ -260,9 +261,10 @@ describe('9.6 the shop', () => {
 		expect(buy(s, 'p1', 're-roll', ctx()).error?.message).toMatch(/already re-rolled/);
 	});
 
-	it('Extra time (1 Fame) before picking: the answer timer starts 15 s longer', () => {
-		let s = ok(draw(rich(newGame()), 'p1', ctx()));
+	it('Extra time (1 Fame) before drawing or picking: the answer timer starts 15 s longer', () => {
+		let s = rich(newGame());
 		s = ok(buy(s, 'p1', 'extra-time', ctx()));
+		s = ok(draw(s, 'p1', ctx()));
 		expect(buy(s, 'p1', 'extra-time', ctx()).error?.message).toMatch(/already have extra time/);
 		s = ok(pick(s, 'p1', 'A', ctx()));
 		expect(s.step).toMatchObject({ name: 'name', deadline: T0 + (DEFAULT_SETTINGS.answerSeconds + CONFIG.extraTimeSeconds) * 1000 });
@@ -298,6 +300,17 @@ describe('9.6 the shop', () => {
 		expect(s.step).toMatchObject({ name: 'name', actor: 'p2', purpose: 'defend' });
 		expect(shopProblem(s, 'p2', 'extra-time')).toMatch(/your own turn/);
 		expect(shopProblem(s, 'p1', 'extra-time')).toMatch(/while you name/);
+	});
+
+	it('Re-roll never gives the same category, and never Friends & Family when it’s off', () => {
+		for (const current of CATEGORIES) {
+			for (let r = 0; r < 1; r += 0.05) {
+				expect(rerollCategory({ friendsFamily: true }, current, () => r)).not.toBe(current);
+				const off = rerollCategory({ friendsFamily: false }, current, () => r);
+				expect(off).not.toBe(current);
+				expect(off).not.toBe('friends-family');
+			}
+		}
 	});
 
 	it('every price comes from config', () => {

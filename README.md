@@ -107,7 +107,7 @@ Set `CONFIG.testModeAvailable` to `false` to hide it.
 
 ## Fame and the shop (Phase 7a, Slow-paced)
 Fame income (rulebook 9.2) is collected at the start of each turn and shown at each seat (with a "+N" pop and
-next turn's income). The **Shop** on your turn sells a Wildcard, a Re-roll and Extra time (9.6). When you're
+next turn's income). The **Shop** on your turn sells a Wildcard, a Re-roll (always a different category) and Extra time (9.6). When you're
 boxed in, a **Boxed in** panel offers each blocking neighbour a **Passage** or a **Buy-out** (4.8); they accept or
 refuse. Prices and limits are in `CONFIG` (`shopPrices`, `fameIncome`, `passageTurns`, `offerSeconds`,
 `maxOffersPerTurn`). The rules are `fameIncome`, `buy`, `makeOffer` and `respondOffer` in `shared/engine.ts`,
