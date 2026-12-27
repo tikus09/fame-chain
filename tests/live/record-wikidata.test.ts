@@ -27,6 +27,8 @@ export const EXAMPLES: Record<string, string> = {
 	'Harry Potter': '',
 	Napoleon: '',
 	Pikachu: '',
+	'Spider-Man': '',
+	Aang: '',
 	'Novak Djokovic': '',
 	'Albert Einstein': '',
 };

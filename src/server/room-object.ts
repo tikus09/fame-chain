@@ -27,6 +27,8 @@ import {
 	disconnect,
 	finishCheck,
 	nameWithVote,
+	pauseForSearch,
+	resumeAfterSearch,
 	nextAlarm,
 	searchProblem,
 	startCheck,
@@ -197,6 +199,13 @@ export class RoomDurableObject extends DurableObject<Env> {
 		if (problem) return this.sendTo(ws, { t: 'error', message: problem });
 		if (query.trim().length < 2) return this.sendTo(ws, { t: 'error', message: 'Type at least 2 letters.' });
 
+		// Stop the answer timer while searching: slow Wikipedia must never eat the player's time.
+		const paused = pauseForSearch(this.room, who.userId, this.gameCtx());
+		if (paused.error) return this.sendTo(ws, { t: 'error', message: paused.error });
+		this.room = paused.room;
+		await this.save();
+		this.broadcast(); // everyone sees "Searching…"
+
 		const cache = d1Cache(this.env.DB);
 		let people: Candidate[];
 		try {
@@ -207,6 +216,7 @@ export class RoomDurableObject extends DurableObject<Env> {
 			people = [...extra, ...wiki].slice(0, 5);
 		} catch (error) {
 			console.error('Search failed', error);
+			this.room = resumeAfterSearch(this.room, this.gameCtx());
 			const outcome = nameWithVote(this.room, who.userId, query, 'Couldn’t search Wikipedia right now, so the table votes.', this.gameCtx());
 			this.room = outcome.room;
 			await this.save();
@@ -216,7 +226,11 @@ export class RoomDurableObject extends DurableObject<Env> {
 		}
 		// Remember what was offered, so a pick can only be one of these (and survives hibernation).
 		await this.ctx.storage.put(`offered:${who.userId}`, people);
+		// The list is ready: the answer timer runs again from where it stopped.
+		this.room = resumeAfterSearch(this.room, this.gameCtx());
+		await this.save();
 		this.sendTo(ws, { t: 'candidates', query, people });
+		this.broadcast();
 	}
 
 	/** The player picked one of the offered people: the answer goes in and the check runs. */

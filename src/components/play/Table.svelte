@@ -7,9 +7,12 @@
 	import type { Snippet } from 'svelte';
 	import Board from '../Board.svelte';
 	import Seat from './Seat.svelte';
-	import { CATEGORY_HINTS, CATEGORY_NAMES, WILDCARD_NAMES, type Category } from '../../../shared/config';
+	import WildcardHand from './WildcardHand.svelte';
+	import { CATEGORIES, CATEGORY_HINTS, CATEGORY_NAMES, CONFIG, WILDCARD_NAMES, type Category, type WildcardId } from '../../../shared/config';
 	import {
+		actingPlayerId,
 		answerSecondsLeft,
+		canPlayWildcard,
 		claimableCountries,
 		clockLeft,
 		countriesOf,
@@ -40,6 +43,12 @@
 		ondraw: () => void;
 		onpick: (code: string) => void;
 		onname: (person: string) => void;
+		/** Play a wildcard (section 6) for a player. */
+		onplay: (playerId: string, wildcard: WildcardId) => void;
+		/** KnowItAll: the category chosen. */
+		oncategory: (category: Category) => void;
+		/** During the Back-Up pause: the players this screen can play Back-Up for (online: you, if you hold it). */
+		backUpPlayers?: string[];
 		/** What to show while an answer is checked: Accept / Reject, or the vote. */
 		/** Replaces the name box while naming (online: search Wikipedia and pick the person). */
 		name?: Snippet;
@@ -61,6 +70,9 @@
 		ondraw,
 		onpick,
 		onname,
+		onplay,
+		oncategory,
+		backUpPlayers = [],
 		name,
 		check,
 		actions,
@@ -69,9 +81,19 @@
 
 	// ---------- Derived view of the state ----------
 	const current = $derived(getPlayer(game, currentPlayerId(game)));
-	/** Can this screen act for the player whose turn it is? */
-	const canAct = $derived(me === null || me === current.id);
 	const step = $derived(game.step);
+	/** Who is answering: the turn player, or someone trying Back-Up (6.4). */
+	const actor = $derived(getPlayer(game, actingPlayerId(game)));
+	const backUpTry = $derived((step.name === 'name' || step.name === 'check') && !!step.actor);
+	/** Can this screen act now? (Naming and the check belong to whoever is answering.) */
+	const canAct = $derived(me === null || me === (step.name === 'name' || step.name === 'check' ? actor.id : current.id));
+
+	// Your wildcards: the hand this screen may see (online: yours; hot-seat: whoever is playing).
+	const handOwner = $derived(game.players.find((p) => p.hand !== null && p.hand.length > 0) ?? null);
+	const whyNot = (playerId: string) => (card: WildcardId) => canPlayWildcard(game, playerId, card, map, now);
+	const effects = $derived(game.turnEffects);
+	const backUpLeft = $derived(step.name === 'backup' ? Math.max(0, Math.ceil((step.deadline - now) / 1000)) : 0);
+	const choosable = $derived(CATEGORIES.filter((c) => c !== 'friends-family' || game.settings.friendsFamily));
 	const country = (code: string) => countryNames[code] ?? code;
 	const nameOf = (id: string) => getPlayer(game, id).name;
 
@@ -80,7 +102,13 @@
 	const claimable = $derived(step.name === 'pick' ? claimableCountries(game, current.id, map) : []);
 	// Only the player picking sees the glowing choices; everyone sees the country being named.
 	const selectable = $derived(
-		step.name === 'pick' ? (canAct ? claimable : []) : step.name === 'name' || step.name === 'check' ? [step.country] : [],
+		step.name === 'pick'
+			? canAct
+				? claimable
+				: []
+			: step.name === 'name' || step.name === 'check' || step.name === 'backup'
+				? [step.country]
+				: [],
 	);
 	const firstCountry = $derived(countriesOf(game, current.id).length === 0);
 
@@ -129,6 +157,10 @@
 				return `${nameOf(e.player)} is boxed in: no free country next to their empire.`;
 			case 'passed':
 				return `${nameOf(e.player)} was away, so their turn passed.`;
+			case 'played':
+				return `${nameOf(e.player)} played ${WILDCARD_NAMES[e.wildcard]}.`;
+			case 'chose':
+				return `${nameOf(e.player)} chose ${CATEGORY_NAMES[e.category]} (KnowItAll).`;
 			case 'time-up':
 				return 'Time’s up! This is the last turn.';
 			default:
@@ -179,7 +211,9 @@
 
 	const secondsLeft = $derived(answerSecondsLeft(game, now));
 	const answerFraction = $derived(
-		step.name === 'name' ? Math.max(0, Math.min(1, (step.deadline - now) / (game.settings.answerSeconds * 1000))) : 0,
+		step.name === 'name'
+			? Math.max(0, Math.min(1, (step.paused ? step.paused.remainingMs : step.deadline - now) / (game.settings.answerSeconds * 1000)))
+			: 0,
 	);
 
 	const seatProps = (id: string) => ({
@@ -190,6 +224,15 @@
 		isMe: me === id,
 	});
 </script>
+
+<!-- The answer timer. Paused while the server searches: "Searching…", and no time is lost. -->
+{#snippet answerTimer()}
+	{@const paused = step.name === 'name' && !!step.paused}
+	<div class="timer" class:paused role="timer" aria-label={paused ? 'Timer paused while searching' : `${secondsLeft} seconds left`}>
+		<div class="timer-fill" style:width="{answerFraction * 100}%" class:low={!paused && (secondsLeft ?? 0) <= 5}></div>
+		<span>{paused ? `Searching… (${secondsLeft} s left, paused)` : `${secondsLeft} s`}</span>
+	</div>
+{/snippet}
 
 <div class="table">
 	<header class="bar">
@@ -261,8 +304,25 @@
 			<div class="turn panel" aria-live="polite">
 				{#if step.name === 'draw'}
 					{#if canAct}
-						<h2>{me ? 'Your turn: draw a card' : `${current.name}, draw a card`}</h2>
-						<p class="muted">Everyone sees the category.</p>
+						<h2>
+							{#if effects.played === 'double-trouble' && effects.claimsLeft === 1}
+								Double Trouble: draw your second card
+							{:else}
+								{me ? 'Your turn: draw a card' : `${current.name}, draw a card`}
+							{/if}
+						</h2>
+						{#if effects.played === 'passport'}
+							<p><b>Passport:</b> you can claim a free country anywhere on the map.</p>
+						{:else if effects.played === 'double-trouble'}
+							<p><b>Double Trouble:</b> claim {effects.claimsLeft === 2 ? 'two countries this turn' : 'your second country'}.</p>
+						{:else if !effects.played && handOwner?.id === current.id}
+							<p class="muted">You can play a wildcard first: tap a card in your hand below.</p>
+						{:else}
+							<p class="muted">Everyone sees the category.</p>
+						{/if}
+						{#if lastDraw?.player === current.id && lastDraw.card.kind === 'wildcard' && effects.played}
+							<p class="muted">You drew a wildcard: it goes to your hand. Draw again.</p>
+						{/if}
 						<button type="button" class="btn btn-primary" onclick={doDraw}>Draw a card</button>
 					{:else}
 						<h2>Waiting for {current.name} to draw a card…</h2>
@@ -270,12 +330,27 @@
 							<p class="muted">{current.name} is offline. Their turn passes if they don’t come back in time.</p>
 						{/if}
 					{/if}
+				{:else if step.name === 'choose'}
+					<!-- KnowItAll: choose any category instead of drawing -->
+					<h2>KnowItAll: choose a category</h2>
+					{#if canAct}
+						<div class="categories">
+							{#each choosable as c (c)}
+								<button type="button" class="category" style:--cat="var(--cat-{c})" onclick={() => oncategory(c)}>
+									<img src={cardSrc(c)} alt="" width="630" height="880" />
+									<span>{CATEGORY_NAMES[c]}</span>
+								</button>
+							{/each}
+						</div>
+					{:else}
+						<p>{current.name} played KnowItAll and is choosing a category.</p>
+					{/if}
 				{:else if step.name === 'pick'}
 					<h2>{CATEGORY_NAMES[step.category]}</h2>
 					{#if canAct}
 						<p>
 							<b>{me ? 'You' : current.name}</b>, pick a free country
-							{firstCountry || game.settings.freePlacement ? 'anywhere on the map' : `next to ${me ? 'your' : 'their'} empire`}. The ones you can
+							{firstCountry || game.settings.freePlacement || effects.anywhere ? 'anywhere on the map' : `next to ${me ? 'your' : 'their'} empire`}{effects.anywhere ? ' (Passport)' : ''}. The ones you can
 							pick are glowing ({claimable.length}).
 						</p>
 						{#if game.lastFailed && claimable.includes(game.lastFailed.country)}
@@ -286,21 +361,18 @@
 					{/if}
 				{:else if step.name === 'name' && !canAct}
 					<h2>{CATEGORY_NAMES[step.category]} from {country(step.country)}</h2>
-					<p>{current.name} is thinking of a name…</p>
-					<div class="timer" role="timer" aria-label="{secondsLeft} seconds left">
-						<div class="timer-fill" style:width="{answerFraction * 100}%" class:low={(secondsLeft ?? 0) <= 5}></div>
-						<span>{secondsLeft} s</span>
-					</div>
+					{#if backUpTry}<p class="backup-note">{actor.name} is using Back-Up</p>{/if}
+					<p>{step.paused ? `${actor.name}’s search is running…` : `${actor.name} is thinking of a name…`}</p>
+					{@render answerTimer()}
 				{:else if step.name === 'name' && name}
 					<h2>{CATEGORY_NAMES[step.category]} from {country(step.country)}</h2>
+					{#if backUpTry}<p class="backup-note">{actor.name}: your Back-Up try</p>{/if}
 					<p class="muted">{CATEGORY_HINTS[step.category]}.</p>
 					{@render name()}
-					<div class="timer" role="timer" aria-label="{secondsLeft} seconds left">
-						<div class="timer-fill" style:width="{answerFraction * 100}%" class:low={(secondsLeft ?? 0) <= 5}></div>
-						<span>{secondsLeft} s</span>
-					</div>
+					{@render answerTimer()}
 				{:else if step.name === 'name'}
 					<h2>{CATEGORY_NAMES[step.category]} from {country(step.country)}</h2>
+					{#if backUpTry}<p class="backup-note">{actor.name}: your Back-Up try</p>{/if}
 					<p class="muted">{CATEGORY_HINTS[step.category]}.</p>
 					<form class="name-form" onsubmit={doName}>
 						<label class="visually-hidden" for="person">Name a person</label>
@@ -315,12 +387,32 @@
 						/>
 						<button type="submit" class="btn btn-primary">Answer</button>
 					</form>
-					<div class="timer" role="timer" aria-label="{secondsLeft} seconds left">
-						<div class="timer-fill" style:width="{answerFraction * 100}%" class:low={(secondsLeft ?? 0) <= 5}></div>
-						<span>{secondsLeft} s</span>
-					</div>
+					{@render answerTimer()}
 				{:else if step.name === 'check'}
+					{#if backUpTry}<p class="backup-note">{actor.name}’s Back-Up try</p>{/if}
 					{@render check()}
+				{:else if step.name === 'backup'}
+					<!-- 6.4: a short pause after every failed claim, the same for everyone -->
+					<h2>{country(step.country)} is still free</h2>
+					<p class="muted">A moment for anyone holding Back-Up to try it ({CATEGORY_NAMES[step.category]}).</p>
+					{#each backUpPlayers as id (id)}
+						<button type="button" class="btn btn-primary" onclick={() => onplay(id, 'back-up')}>
+							Play Back-Up{me === null ? ` (${nameOf(id)})` : ''}
+						</button>
+					{/each}
+					<div class="timer" role="timer" aria-label="{backUpLeft} seconds left">
+						<div class="timer-fill" style:width="{Math.min(100, (backUpLeft / CONFIG.backUpSeconds) * 100)}%"></div>
+						<span>{backUpLeft} s</span>
+					</div>
+				{/if}
+
+				{#if handOwner && step.name !== 'over'}
+					<WildcardHand
+						owner={me === null ? `${handOwner.name}’s wildcards` : 'Your wildcards'}
+						cards={handOwner.hand ?? []}
+						whyNot={whyNot(handOwner.id)}
+						onplay={(card) => onplay(handOwner.id, card)}
+					/>
 				{/if}
 
 				{#if message}
@@ -535,6 +627,48 @@
 	}
 	.turn :global(p) {
 		margin: 0;
+	}
+	/* Paused answer timer: striped, so it's clearly not running. */
+	.turn :global(.timer.paused .timer-fill) {
+		background: repeating-linear-gradient(45deg, #b9b9b9 0 8px, #d6d6d6 8px 16px);
+	}
+	.backup-note {
+		font-weight: var(--weight-bold);
+		color: var(--cat-wildcard);
+	}
+	/* KnowItAll: the five category cards to choose from */
+	.categories {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 8px;
+	}
+	.category {
+		display: grid;
+		justify-items: center;
+		gap: 4px;
+		width: 84px;
+		padding: 6px;
+		border: 2px solid var(--cat);
+		border-radius: 10px;
+		background: #fff;
+		color: var(--color-ink);
+		cursor: pointer;
+		font-size: 12px;
+		font-weight: var(--weight-semibold);
+		line-height: 1.2;
+		text-align: center;
+	}
+	.category img {
+		width: 56px;
+		height: auto;
+		border-radius: 6px;
+	}
+	.category:hover {
+		background: var(--color-panel-soft);
+	}
+	.category:focus-visible {
+		outline: 3px solid var(--color-focus);
+		outline-offset: 2px;
 	}
 	.name-form {
 		display: flex;

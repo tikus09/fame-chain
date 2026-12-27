@@ -66,6 +66,37 @@ export const WILDCARD_NAMES: Record<WildcardId, string> = {
 	'back-up': 'Back-Up',
 };
 
+/** Each wildcard's kind and what it does (rulebook 6.2 and 6.4), shown on the card in your hand. */
+export const WILDCARD_TEXT: Record<WildcardId, { kind: string; text: string }> = {
+	knowitall: { kind: 'Changes your turn', text: 'Don’t draw a card. Name a person from any category you choose.' },
+	passport: { kind: 'Changes your turn', text: 'Claim a free country anywhere on the map. It starts a new part of your empire.' },
+	'double-trouble': { kind: 'Changes your turn', text: 'Draw twice and claim two countries this turn, one after the other.' },
+	attack: { kind: 'Replaces your turn', text: 'Challenge a country another player owns to a duel.' },
+	navy: { kind: 'Replaces your turn', text: 'Challenge a country another player owns to a duel, even one that doesn’t border yours.' },
+	revolution: {
+		kind: 'Replaces your turn',
+		text: 'Pick a country another player owns. The owner has 15 seconds to name a new person from it, or it becomes free. If it does, you can claim it straight away by naming any person from it.',
+	},
+	swap: { kind: 'Replaces your turn', text: 'Pick a country another player owns and draw a card. Name a person from it, then the two of you trade that country for one of yours.' },
+	'open-season': {
+		kind: 'Replaces your turn',
+		text: 'A random free country is shown. All players race to name a person from it (any category). The first accepted answer wins it.',
+	},
+	betrayal: { kind: 'Replaces your turn', text: 'End your alliance and immediately duel your former ally for one of their countries, with +15 seconds per answer.' },
+	alliance: { kind: 'Then play normally', text: 'Offer an alliance to another player.' },
+	fortress: { kind: 'Then play normally', text: 'Pick one of your countries. It can’t be attacked, revolted or swapped for 3 rounds.' },
+	sabotage: { kind: 'Then play normally', text: 'You choose the category and the country for the next player’s turn.' },
+	spy: { kind: 'Then play normally', text: 'Look at the next 3 cards and put them back in any order.' },
+	reverse: { kind: 'Then play normally', text: 'Turn order changes direction.' },
+	jackpot: { kind: 'Then play normally', text: 'Get 5 Fame.' },
+	embargo: { kind: 'Then play normally', text: 'Pick a player. They get no Fame next round.' },
+	shield: { kind: 'Anytime', text: 'When one of your countries is attacked, revolted or swapped, cancel it.' },
+	'back-up': {
+		kind: 'Anytime',
+		text: 'When another player fails to claim a country, you get one try at the same country with the same category, even if it isn’t next to your countries.',
+	},
+};
+
 export const CONFIG = {
 	/** 1.1 */
 	minPlayers: 2,
@@ -102,6 +133,18 @@ export const CONFIG = {
 	 * this many seconds, the table votes instead, so the game never gets stuck.
 	 */
 	checkSeconds: 15,
+	/**
+	 * Online rooms: the answer timer is paused while the server searches for
+	 * people. If the search is lost (the server restarted), it starts again by itself after this.
+	 */
+	searchPauseMaxSeconds: 30,
+
+	/**
+	 * 6.4 Back-Up: after every failed claim, everyone sees a pause this long (also
+	 * when nobody holds Back-Up, so it doesn't give away who does). The first player
+	 * with Back-Up to play it gets one try at that country.
+	 */
+	backUpSeconds: 6,
 
 	/** Online rooms: room codes are this long (1.2). */
 	roomCodeLength: 5,

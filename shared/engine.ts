@@ -81,16 +81,49 @@ export type Card = { kind: 'category'; category: Category } | { kind: 'wildcard'
 
 /** Where the current turn is (2.1). */
 export type Step =
+	/** Step 1–2: play a wildcard (optional), then draw. */
 	| { name: 'draw' }
+	/** KnowItAll (6.4): choose any category instead of drawing. */
+	| { name: 'choose' }
 	| { name: 'pick'; category: Category }
-	| { name: 'name'; category: Category; country: string; deadline: number }
-	/** Waiting for the answer check (section 3). For now: the Accept / Reject buttons. */
-	| { name: 'check'; category: Category; country: string; person: string; personId?: string }
+	| {
+			name: 'name';
+			category: Category;
+			country: string;
+			deadline: number;
+			/** Who is answering, if not the player whose turn it is (a Back-Up try, 6.4). */
+			actor?: string;
+			/** The answer timer is paused (online: while the server searches for people). */
+			paused?: { remainingMs: number; resumeBy: number };
+	  }
+	/** Waiting for the answer check (section 3). */
+	| { name: 'check'; category: Category; country: string; person: string; personId?: string; actor?: string }
+	/**
+	 * A short pause after every failed claim (also when nobody holds Back-Up, so it
+	 * doesn't give away who does): another player may play Back-Up (6.4).
+	 */
+	| { name: 'backup'; category: Category; country: string; failedBy: string; deadline: number }
 	| { name: 'over' };
+
+/** What the wildcard played this turn changes (6.2 "Changes your turn"). Reset every turn. */
+export interface TurnEffects {
+	/** The wildcard played at the start of this turn (6.1: one per turn). */
+	played: WildcardId | null;
+	/** Passport: claim a free country anywhere. */
+	anywhere: boolean;
+	/** Claims still to make this turn: 1, or 2 with Double Trouble. */
+	claimsLeft: number;
+}
+
+export const NEW_TURN: TurnEffects = { played: null, anywhere: false, claimsLeft: 1 };
 
 export type GameEvent =
 	| { type: 'turn'; player: string; at: number }
 	| { type: 'drew'; player: string; card: Card; at: number }
+	/** A wildcard was played: shown to everyone (2.6). */
+	| { type: 'played'; player: string; wildcard: WildcardId; at: number }
+	/** KnowItAll: the category the player chose. */
+	| { type: 'chose'; player: string; category: Category; at: number }
 	| { type: 'boxed-in'; player: string; at: number }
 	/** The turn passed without a claim because the player was away (online rooms). */
 	| { type: 'passed'; player: string; at: number }
@@ -125,6 +158,8 @@ export interface GameState {
 	/** How many turns have started, counting from 1. */
 	turn: number;
 	step: Step;
+	/** What this turn's wildcard changes (6.2). */
+	turnEffects: TurnEffects;
 	/** Country code → owner's player id. Free countries aren't listed. */
 	owners: Record<string, string>;
 	/** Normalized name → who named them and how they wrote it (2.4). */
@@ -185,6 +220,7 @@ export type ErrorCode =
 	| 'country-not-allowed'
 	| 'name-empty'
 	| 'name-used'
+	| 'cannot-play'
 	| 'peace-period'
 	| 'not-implemented';
 
@@ -264,6 +300,7 @@ export function createGame(
 			turnIndex: 0,
 			turn: 1,
 			step: { name: 'draw' },
+			turnEffects: { ...NEW_TURN },
 			owners: {},
 			usedNames: {},
 			lastFailed: null,
@@ -295,15 +332,26 @@ export const getPlayer = <P extends { id: string }>(state: { players: P[] }, id:
 export const countriesOf = (state: Pick<GameState, 'owners'>, playerId: string): string[] =>
 	Object.keys(state.owners).filter((code) => state.owners[code] === playerId);
 
+/** Who is answering now: a Back-Up player during their try (6.4), otherwise the player whose turn it is. */
+export function actingPlayerId(state: Pick<GameState, 'turnOrder' | 'turnIndex' | 'step'>): string {
+	const step = state.step;
+	return (step.name === 'name' || step.name === 'check') && step.actor ? step.actor : currentPlayerId(state);
+}
+
 /**
  * The free countries a player may pick (section 4): anywhere for their first
  * country (4.2), otherwise only countries next to one they own (4.3, 4.4).
- * With free placement on (section 10), any free country.
+ * With free placement on (section 10), or Passport played this turn (6.4), any free country.
  */
-export function claimableCountries(state: Pick<GameState, 'owners' | 'settings'>, playerId: string, map: MapData): string[] {
+export function claimableCountries(
+	state: Pick<GameState, 'owners' | 'settings'> & Partial<Pick<GameState, 'turnEffects' | 'turnOrder' | 'turnIndex'>>,
+	playerId: string,
+	map: MapData,
+): string[] {
 	const isFree = (code: string) => !(code in state.owners);
 	const mine = countriesOf(state, playerId);
-	if (state.settings.freePlacement || mine.length === 0) return map.codes.filter(isFree);
+	const passport = !!state.turnEffects?.anywhere && !!state.turnOrder && state.turnOrder[state.turnIndex ?? 0] === playerId;
+	if (state.settings.freePlacement || passport || mine.length === 0) return map.codes.filter(isFree);
 	const out = new Set<string>();
 	for (const code of mine) for (const n of map.neighbours[code] ?? []) if (isFree(n)) out.add(n);
 	return [...out];
@@ -385,7 +433,9 @@ export function normalizeName(name: string): string {
 
 /** Seconds left to name a person (2.1 step 4), or null outside the naming step. */
 export function answerSecondsLeft(state: Pick<GameState, 'step'>, now: number): number | null {
-	return state.step.name === 'name' ? Math.max(0, Math.ceil((state.step.deadline - now) / 1000)) : null;
+	if (state.step.name !== 'name') return null;
+	const left = state.step.paused ? state.step.paused.remainingMs : state.step.deadline - now;
+	return Math.max(0, Math.ceil(left / 1000));
 }
 
 /** Milliseconds left on the game clock (never below 0). */
@@ -426,16 +476,22 @@ export function tick(state: GameState, ctx: Ctx): GameState {
 	if (!next.timeUp && ctx.now >= next.endsAt) {
 		next = { ...next, timeUp: true, log: [...next.log, { type: 'time-up', at: next.endsAt }] };
 	}
-	if (next.step.name === 'name' && ctx.now >= next.step.deadline) {
-		const { country } = next.step;
-		const player = currentPlayerId(next);
+	// A paused answer timer starts again by itself if the pause goes on too long (a lost server search).
+	if (next.step.name === 'name' && next.step.paused && ctx.now >= next.step.paused.resumeBy) {
+		next = resumeAt(next, next.step.paused.resumeBy);
+	}
+	if (next.step.name === 'name' && !next.step.paused && ctx.now >= next.step.deadline) {
+		const { country, category, actor } = next.step;
+		const player = actor ?? currentPlayerId(next);
 		next = {
 			...next,
 			lastFailed: { country, player },
 			log: [...next.log, { type: 'failed', player, country, reason: 'time', at: next.step.deadline }],
 		};
-		next = endTurn(next, ctx);
+		next = afterFailedClaim(next, player, country, category, !!actor, ctx);
 	}
+	// The Back-Up pause is over: the turn carries on.
+	if (next.step.name === 'backup' && ctx.now >= next.step.deadline) next = continueTurn(next, ctx);
 	return next;
 }
 
@@ -443,7 +499,7 @@ export function tick(state: GameState, ctx: Ctx): GameState {
 function endTurn(state: GameState, ctx: Ctx): GameState {
 	const id = currentPlayerId(state);
 	const players = state.players.map((p) => (p.id === id ? { ...p, turnsTaken: p.turnsTaken + 1 } : p));
-	let next: GameState = { ...state, players };
+	let next: GameState = { ...state, players, turnEffects: { ...NEW_TURN } };
 	if (next.timeUp) {
 		const result = computeResult(next, ctx.map);
 		return {
@@ -464,11 +520,38 @@ function endTurn(state: GameState, ctx: Ctx): GameState {
 	return next;
 }
 
+/** One of this turn's claims is used up (a claim that failed or succeeded, or a boxed-in draw). */
+const useClaim = (state: GameState): GameState => ({
+	...state,
+	turnEffects: { ...state.turnEffects, claimsLeft: state.turnEffects.claimsLeft - 1 },
+});
+
+/** After a claim: draw again if a claim is left (Double Trouble), otherwise the turn ends. */
+function continueTurn(state: GameState, ctx: Ctx): GameState {
+	return state.turnEffects.claimsLeft > 0 ? { ...state, step: { name: 'draw' } } : endTurn(state, ctx);
+}
+
+/** A successful claim. A Back-Up try doesn't use up the turn player's claims. */
+function afterClaimed(state: GameState, byBackUp: boolean, ctx: Ctx): GameState {
+	return continueTurn(byBackUp ? state : useClaim(state), ctx);
+}
+
+/**
+ * A failed claim: the short Back-Up pause (6.4), shown after every failed claim
+ * so it doesn't give away who holds Back-Up. Then the turn carries on.
+ */
+function afterFailedClaim(state: GameState, player: string, country: string, category: Category, byBackUp: boolean, ctx: Ctx): GameState {
+	const next = byBackUp ? state : useClaim(state);
+	return { ...next, step: { name: 'backup', category, country, failedBy: player, deadline: ctx.now + CONFIG.backUpSeconds * 1000 } };
+}
+
 /** Common checks for an action by `playerId` in step `step`. Returns the ticked state and an error, if any. */
 function begin(state: GameState, playerId: string, step: Step['name'], ctx: Ctx): Outcome {
 	const ticked = tick(state, ctx);
 	if (ticked.step.name === 'over') return fail(ticked, 'game-over', 'The game is over.');
-	if (playerId !== currentPlayerId(ticked)) return fail(ticked, 'not-your-turn', 'It isn’t your turn.');
+	// Naming and the check belong to whoever is answering (a Back-Up try: not the turn player).
+	const actor = step === 'name' || step === 'check' ? actingPlayerId(ticked) : currentPlayerId(ticked);
+	if (playerId !== actor) return fail(ticked, 'not-your-turn', 'It isn’t your turn.');
 	if (ticked.step.name !== step) return fail(ticked, 'wrong-step', `You can’t do that now (step: ${ticked.step.name}).`);
 	return { state: ticked };
 }
@@ -478,9 +561,10 @@ function begin(state: GameState, playerId: string, step: Step['name'], ctx: Ctx)
 // ---------------------------------------------------------------------------
 
 /**
- * Step 2: draw a card. A wildcard goes to your hand and ends your turn (2.2).
- * A category card moves on to picking a country, unless you have none to pick
- * (boxed in, 4.8): then your turn passes.
+ * Step 2: draw a card. A wildcard goes to your hand and ends your turn (2.2);
+ * with Passport or Double Trouble played, you draw again instead (owner's
+ * decision). A category card moves on to picking a country, unless you have
+ * none to pick (boxed in, 4.8): then that claim passes.
  */
 export function draw(state: GameState, playerId: string, ctx: Ctx): Outcome {
 	const start = begin(state, playerId, 'draw', ctx);
@@ -491,11 +575,13 @@ export function draw(state: GameState, playerId: string, ctx: Ctx): Outcome {
 
 	if (card.kind === 'wildcard') {
 		const players = next.players.map((p) => (p.id === playerId ? { ...p, hand: [...p.hand, card.wildcard] } : p));
-		return { state: endTurn({ ...next, players }, ctx) };
+		next = { ...next, players };
+		if (next.turnEffects.played === 'passport' || next.turnEffects.played === 'double-trouble') return { state: next };
+		return { state: endTurn(next, ctx) };
 	}
 	if (claimableCountries(next, playerId, ctx.map).length === 0) {
 		next = { ...next, log: [...next.log, { type: 'boxed-in', player: playerId, at: ctx.now }] };
-		return { state: endTurn(next, ctx) };
+		return { state: continueTurn(useClaim(next), ctx) };
 	}
 	return { state: { ...next, step: { name: 'pick', category: card.category } } };
 }
@@ -555,6 +641,7 @@ export function submitName(state: GameState, playerId: string, person: string, c
 				country: next.step.country,
 				person: person.trim(),
 				...(personId ? { personId } : {}),
+				...(next.step.actor ? { actor: next.step.actor } : {}),
 			},
 		},
 	};
@@ -566,10 +653,9 @@ export function personKey(person: string, personId?: string): string {
 }
 
 /**
- * Steps 5 and 6: the answer check. For now the Accept / Reject buttons decide;
- * Phase 5 replaces them with the Wikipedia check and the Friends & Family vote.
+ * Steps 5 and 6: the answer check (hot-seat: Accept / Reject; online: Wikidata or a vote).
  * Accepted: the country is yours and the name goes in your names box.
- * Rejected: you get nothing and the country stays free (2.5: the next player may try it).
+ * Rejected: you get nothing and the country stays free; the Back-Up pause follows.
  */
 export function resolveCheck(state: GameState, playerId: string, accepted: boolean, ctx: Ctx): Outcome {
 	// The check isn't timed by the answer timer, but the game clock still runs.
@@ -577,7 +663,7 @@ export function resolveCheck(state: GameState, playerId: string, accepted: boole
 	if (start.error) return start;
 	let next = start.state;
 	if (next.step.name !== 'check') return start;
-	const { country, person, category, personId } = next.step;
+	const { country, person, category, personId, actor } = next.step;
 
 	if (accepted) {
 		const players = next.players.map((p) => (p.id === playerId ? { ...p, names: [...p.names, person] } : p));
@@ -588,27 +674,29 @@ export function resolveCheck(state: GameState, playerId: string, accepted: boole
 			usedNames: { ...next.usedNames, [personKey(person, personId)]: { player: playerId, person } },
 			log: [...next.log, { type: 'claimed', player: playerId, country, person, category, at: ctx.now }],
 		};
-	} else {
-		next = {
-			...next,
-			lastFailed: { country, player: playerId },
-			log: [...next.log, { type: 'failed', player: playerId, country, reason: 'rejected', person, at: ctx.now }],
-		};
+		return { state: afterClaimed(next, !!actor, ctx) };
 	}
-	return { state: endTurn(next, ctx) };
+	next = {
+		...next,
+		lastFailed: { country, player: playerId },
+		log: [...next.log, { type: 'failed', player: playerId, country, reason: 'rejected', person, at: ctx.now }],
+	};
+	return { state: afterFailedClaim(next, playerId, country, category, !!actor, ctx) };
 }
 
 /**
  * Ends the current player's turn with no claim: used by online rooms when the
  * player is disconnected (not in the rulebook; the owner's choice). Counts as a
- * turn. A country they had picked stays free. Not allowed while their answer is
- * being checked: the check finishes on its own.
+ * turn. A country they had picked stays free. Not allowed while an answer is
+ * being checked, during the Back-Up pause, or during someone's Back-Up try.
  */
 export function passTurn(state: GameState, playerId: string, ctx: Ctx): Outcome {
 	const ticked = tick(state, ctx);
 	if (ticked.step.name === 'over') return fail(ticked, 'game-over', 'The game is over.');
 	if (playerId !== currentPlayerId(ticked)) return fail(ticked, 'not-your-turn', 'It isn’t their turn.');
-	if (ticked.step.name === 'check') return fail(ticked, 'wrong-step', 'Their answer is being checked.');
+	if (ticked.step.name === 'check' || ticked.step.name === 'backup' || (ticked.step.name === 'name' && ticked.step.actor)) {
+		return fail(ticked, 'wrong-step', 'Not now.');
+	}
 	let next = ticked;
 	if (next.step.name === 'name') next = { ...next, lastFailed: { country: next.step.country, player: playerId } };
 	next = { ...next, log: [...next.log, { type: 'passed', player: playerId, at: ctx.now }] };
@@ -616,18 +704,140 @@ export function passTurn(state: GameState, playerId: string, ctx: Ctx): Outcome 
 }
 
 // ---------------------------------------------------------------------------
-// Stubs for later phases. They exist so the types are settled; they refuse for now.
+// Pausing the answer timer (online: while the server searches for people)
 // ---------------------------------------------------------------------------
 
-/** 6: play a wildcard from your hand at the start of your turn (Phase 6). */
-export function playWildcard(state: GameState, playerId: string, wildcard: WildcardId, ctx: Ctx): Outcome {
-	const start = begin(state, playerId, 'draw', ctx);
-	if (start.error) return start;
-	if (!getPlayer(start.state, playerId).hand.includes(wildcard)) {
-		return fail(start.state, 'wrong-step', 'You don’t have that wildcard.');
-	}
-	return fail(start.state, 'not-implemented', 'Playing wildcards comes in a later phase.');
+function resumeAt(state: GameState, at: number): GameState {
+	if (state.step.name !== 'name' || !state.step.paused) return state;
+	const { paused, ...step } = state.step;
+	return { ...state, step: { ...step, deadline: at + paused.remainingMs } };
 }
+
+/**
+ * Pauses the answer timer, so a slow search never eats the player's time. It
+ * starts again with resumeAnswer, or by itself after `maxMs` (if the search is lost).
+ */
+export function pauseAnswer(state: GameState, ctx: Ctx, maxMs = CONFIG.searchPauseMaxSeconds * 1000): GameState {
+	const next = tick(state, ctx);
+	if (next.step.name !== 'name' || next.step.paused) return next;
+	return {
+		...next,
+		step: { ...next.step, paused: { remainingMs: Math.max(0, next.step.deadline - ctx.now), resumeBy: ctx.now + maxMs } },
+	};
+}
+
+/** Starts the answer timer again with the time that was left. */
+export function resumeAnswer(state: GameState, ctx: Ctx): GameState {
+	return tick(resumeAt(state, ctx.now), ctx);
+}
+
+// ---------------------------------------------------------------------------
+// Wildcards (section 6). Phase 6a: KnowItAll, Passport, Double Trouble, Back-Up.
+// ---------------------------------------------------------------------------
+
+/** The wildcards that can be played so far. The others come in later phases. */
+export const PLAYABLE_WILDCARDS: readonly WildcardId[] = ['knowitall', 'passport', 'double-trouble', 'back-up'];
+
+type WildcardView = Pick<GameState, 'step' | 'turnOrder' | 'turnIndex' | 'turnEffects' | 'owners' | 'settings'> & {
+	players: { id: string; hand: WildcardId[] | null }[];
+};
+
+/**
+ * Can `playerId` play this wildcard right now (6.1–6.4)? Null if yes, otherwise
+ * why not. The server checks every play with this; the page uses it to show the Play button.
+ */
+export function canPlayWildcard(state: WildcardView, playerId: string, wildcard: WildcardId, map: MapData, now: number): string | null {
+	if (state.step.name === 'over') return 'The game is over.';
+	const hand = state.players.find((p) => p.id === playerId)?.hand;
+	if (!hand?.includes(wildcard)) return 'You don’t have that wildcard.';
+	if (!PLAYABLE_WILDCARDS.includes(wildcard)) return 'This wildcard can’t be played yet: it comes in a later phase.';
+
+	// Back-Up (Anytime): right after another player fails to claim a country.
+	if (wildcard === 'back-up') {
+		const step = state.step;
+		if (step.name !== 'backup' || now >= step.deadline) return 'Play Back-Up right after another player fails to claim a country.';
+		if (step.failedBy === playerId) return 'Back-Up is for when another player fails, not you.';
+		if (step.country in state.owners) return 'That country isn’t free any more.';
+		return null;
+	}
+
+	// "Changes your turn": at the start of your own turn, before you draw, one wildcard per turn (6.1).
+	if (currentPlayerId(state) !== playerId) return 'Play it at the start of your own turn.';
+	if (state.step.name !== 'draw') return 'Play it at the start of your turn, before you draw.';
+	if (state.turnEffects.played) return 'You’ve already played a wildcard this turn.';
+	if (wildcard === 'passport') {
+		if (map.codes.every((code) => code in state.owners)) return 'There are no free countries left.';
+		return null;
+	}
+	// KnowItAll and Double Trouble still claim the usual way: you need a country to claim.
+	if (claimableCountries(state, playerId, map).length === 0) return 'You have no free country to claim next to your empire.';
+	return null;
+}
+
+/**
+ * Plays a wildcard (6.1–6.4). It's shown to everyone and then discarded (6.3).
+ * - KnowItAll: don't draw; choose any category (then chooseCategory).
+ * - Passport: draw as usual, then claim a free country anywhere.
+ * - Double Trouble: draw and claim twice this turn, one after the other.
+ * - Back-Up: one try at the country another player just failed, same category,
+ *   even if it isn't next to your countries.
+ */
+export function playWildcard(state: GameState, playerId: string, wildcard: WildcardId, ctx: Ctx): Outcome {
+	const next = tick(state, ctx);
+	const problem = canPlayWildcard(next, playerId, wildcard, ctx.map, ctx.now);
+	if (problem) {
+		return fail(next, PLAYABLE_WILDCARDS.includes(wildcard) ? 'cannot-play' : 'not-implemented', problem);
+	}
+	const players = next.players.map((p) => {
+		if (p.id !== playerId) return p;
+		const i = p.hand.indexOf(wildcard);
+		return { ...p, hand: [...p.hand.slice(0, i), ...p.hand.slice(i + 1)] };
+	});
+	const played: GameState = { ...next, players, log: [...next.log, { type: 'played', player: playerId, wildcard, at: ctx.now }] };
+
+	switch (wildcard) {
+		case 'back-up': {
+			if (played.step.name !== 'backup') return fail(next, 'cannot-play', 'Too late.');
+			const { category, country } = played.step;
+			return {
+				state: {
+					...played,
+					step: { name: 'name', category, country, deadline: ctx.now + played.settings.answerSeconds * 1000, actor: playerId },
+				},
+			};
+		}
+		case 'knowitall':
+			return { state: { ...played, turnEffects: { ...played.turnEffects, played: wildcard }, step: { name: 'choose' } } };
+		case 'passport':
+			return { state: { ...played, turnEffects: { ...played.turnEffects, played: wildcard, anywhere: true } } };
+		case 'double-trouble':
+			return { state: { ...played, turnEffects: { ...played.turnEffects, played: wildcard, claimsLeft: 2 } } };
+		default:
+			return fail(next, 'not-implemented', 'This wildcard comes in a later phase.');
+	}
+}
+
+/** KnowItAll: the category you choose instead of drawing (any of the five; Friends & Family only if it's on). */
+export function chooseCategory(state: GameState, playerId: string, category: Category, ctx: Ctx): Outcome {
+	const start = begin(state, playerId, 'choose', ctx);
+	if (start.error) return start;
+	const next = start.state;
+	if (!(CATEGORIES as readonly string[]).includes(category)) return fail(next, 'wrong-step', 'Choose one of the five categories.');
+	if (category === 'friends-family' && !next.settings.friendsFamily) {
+		return fail(next, 'wrong-step', 'Friends & Family is switched off in this room.');
+	}
+	return {
+		state: {
+			...next,
+			step: { name: 'pick', category },
+			log: [...next.log, { type: 'chose', player: playerId, category, at: ctx.now }],
+		},
+	};
+}
+
+// ---------------------------------------------------------------------------
+// Stubs for later phases. They exist so the types are settled; they refuse for now.
+// ---------------------------------------------------------------------------
 
 /** 7 and 9.4: attack another player's country (Phase 7). Refused during the peace period (7.1). */
 export function attack(state: GameState, playerId: string, target: string, ctx: Ctx): Outcome {

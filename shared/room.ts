@@ -13,10 +13,15 @@
 //   - Wildcard hands are secret (2.6): each player is sent only their own hand.
 //   - A player who is disconnected on their turn loses the turn once the answer
 //     timer's worth of time has passed.
-import { CONFIG, type Category } from './config';
+import { CONFIG, type Category, type WildcardId } from './config';
 import {
 	createGame,
+	actingPlayerId,
+	chooseCategory,
 	currentPlayerId,
+	pauseAnswer,
+	playWildcard,
+	resumeAnswer,
 	DEFAULT_SETTINGS,
 	draw,
 	passTurn,
@@ -128,7 +133,11 @@ export type Intent =
 	| { t: 'draw' }
 	| { t: 'pick'; country: string }
 	| { t: 'name'; person: string }
-	| { t: 'vote'; accept: boolean };
+	| { t: 'vote'; accept: boolean }
+	/** Play a wildcard from your hand (section 6). */
+	| { t: 'play'; wildcard: WildcardId }
+	/** KnowItAll: the category you choose. */
+	| { t: 'category'; category: Category };
 
 export interface RoomOutcome {
 	room: RoomState;
@@ -315,7 +324,7 @@ export function voteResult(vote: Vote, final: boolean): VoteResult | null {
 function openVote(room: RoomState, now: number, reason: string): RoomState {
 	const game = room.game!;
 	if (game.step.name !== 'check') return room;
-	const answerer = userOfPlayer(room, currentPlayerId(game));
+	const answerer = userOfPlayer(room, actingPlayerId(game));
 	return {
 		...room,
 		check: null,
@@ -336,7 +345,7 @@ function settleVote(room: RoomState, ctx: Ctx, final: boolean): RoomState {
 	const result = voteResult(room.vote, final);
 	if (!result) return room;
 	const { person, country, category } = game.step;
-	const outcome = resolveCheck(game, currentPlayerId(game), result.accepted, ctx);
+	const outcome = resolveCheck(game, actingPlayerId(game), result.accepted, ctx);
 	const reason = `${result.yes} ✅ ${result.no} ❌${result.missing > 0 ? ` (${result.missing} didn’t vote, counted as ✅)` : ''}`;
 	return withGame({ ...room, vote: null, lastResult: { person, country, category, accepted: result.accepted, reason, vote: result } }, outcome.state);
 }
@@ -349,7 +358,7 @@ function settleVote(room: RoomState, ctx: Ctx, final: boolean): RoomState {
 export function searchProblem(room: RoomState, userId: string): string | null {
 	const game = room.game;
 	if (room.phase !== 'playing' || !game) return 'No game is being played.';
-	if (playerOfUser(room, userId) !== currentPlayerId(game)) return 'It isn’t your turn.';
+	if (playerOfUser(room, userId) !== actingPlayerId(game)) return 'It isn’t your turn.';
 	if (game.step.name !== 'name') return 'You can’t name someone now.';
 	if (game.step.category === 'friends-family') return 'Friends & Family names are typed in and voted on.';
 	return null;
@@ -391,7 +400,7 @@ export function finishCheck(room: RoomState, token: string, verdict: CheckVerdic
 	if (!room.check || room.check.token !== token || !game || game.step.name !== 'check') return room;
 	if (!verdict.decided) return openVote(room, ctx.now, `Couldn’t check automatically: ${verdict.reason}.`);
 	const { person, country, category } = game.step;
-	const outcome = resolveCheck(game, currentPlayerId(game), verdict.accepted, ctx);
+	const outcome = resolveCheck(game, actingPlayerId(game), verdict.accepted, ctx);
 	return withGame(
 		{ ...room, check: null, lastResult: { person, country, category, accepted: verdict.accepted, reason: verdict.reason, image: room.check.image } },
 		outcome.state,
@@ -457,7 +466,7 @@ export function awayTurnDeadline(room: RoomState): number | null {
 	const game = room.game;
 	if (room.phase !== 'playing' || !game) return null;
 	// The naming step has its own answer timer in the engine; the check is the vote.
-	if (game.step.name !== 'draw' && game.step.name !== 'pick') return null;
+	if (game.step.name !== 'draw' && game.step.name !== 'pick' && game.step.name !== 'choose') return null;
 	const userId = userOfPlayer(room, currentPlayerId(game));
 	if (!userId || room.online.includes(userId)) return null;
 	const turnStarted = game.log.findLast((e) => e.type === 'turn')?.at ?? game.startedAt;
@@ -487,7 +496,8 @@ export function nextAlarm(room: RoomState): number | null {
 	if (room.phase !== 'playing' || !game) return null;
 	const times: number[] = [];
 	if (!game.timeUp) times.push(game.endsAt);
-	if (game.step.name === 'name') times.push(game.step.deadline);
+	if (game.step.name === 'name') times.push(game.step.paused ? game.step.paused.resumeBy : game.step.deadline);
+	if (game.step.name === 'backup') times.push(game.step.deadline);
 	if (room.check) times.push(room.check.deadline);
 	if (room.vote) times.push(room.vote.deadline);
 	const away = awayTurnDeadline(room);
@@ -513,6 +523,10 @@ export function act(room: RoomState, userId: string, intent: Intent, ctx: Ctx): 
 			return leave(moved, userId);
 		case 'lobby':
 			return backToLobby(moved, userId);
+		case 'play':
+			return wildcardAction(moved, userId, ctx, (game, playerId) => playWildcard(game, playerId, intent.wildcard, ctx));
+		case 'category':
+			return wildcardAction(moved, userId, ctx, (game, playerId) => chooseCategory(game, playerId, intent.category, ctx));
 		case 'vote':
 			return castVote(moved, userId, intent.accept, ctx);
 		case 'draw':
@@ -545,6 +559,33 @@ function gameAction(room: RoomState, userId: string, intent: Extract<Intent, { t
 }
 
 // ---------------------------------------------------------------------------
+
+/** Playing a wildcard or choosing KnowItAll's category: any seated player (Back-Up is played on others' turns). */
+function wildcardAction(room: RoomState, userId: string, ctx: Ctx, run: (game: GameState, playerId: string) => Outcome): RoomOutcome {
+	if (room.phase !== 'playing' || !room.game) return fail(room, 'No game is being played.');
+	const playerId = playerOfUser(room, userId);
+	if (!playerId) return fail(room, 'You’re watching this game.');
+	const outcome = run(room.game, playerId);
+	return { room: withGame(room, outcome.state), error: outcome.error?.message };
+}
+
+// ---------------------------------------------------------------------------
+// Pausing the answer timer while the server searches (Phase 6a)
+// ---------------------------------------------------------------------------
+
+/** The search for people starts: the answer timer stops, so slow Wikipedia never eats the player's time. */
+export function pauseForSearch(room: RoomState, userId: string, ctx: Ctx): RoomOutcome {
+	const moved = advance(room, ctx);
+	const problem = searchProblem(moved, userId);
+	if (problem) return fail(moved, problem);
+	return { room: withGame(moved, pauseAnswer(moved.game!, ctx)) };
+}
+
+/** The list of people is ready: the answer timer runs again from where it stopped. */
+export function resumeAfterSearch(room: RoomState, ctx: Ctx): RoomState {
+	if (room.phase !== 'playing' || !room.game) return room;
+	return advance(withGame(room, resumeAnswer(room.game, ctx)), ctx);
+}
 
 function withoutKey<T>(record: Record<string, T>, key: string): Record<string, T> {
 	if (!(key in record)) return record;

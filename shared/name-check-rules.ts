@@ -24,11 +24,24 @@ export const NATIONALITY = {
 	/** 3.5 "represented it (for example in a national team)": country for sport (P1532). */
 	countryForSport: true,
 	/**
-	 * Fictional characters: their citizenship if Wikidata lists one, otherwise the
-	 * country of origin (P495) of the works they appear in (P1441) or their fictional universe (P1080).
+	 * Fictional characters (3.5): their citizenship in the story (P27), and the
+	 * real countries their story is set in: the narrative location (P840) of the
+	 * character or their fictional universe (P1080), plus any country that at
+	 * least `fictionalWorksNeeded` of their works (P1441) are set in. The country
+	 * where a work was made never counts. A character whose story is only set in
+	 * made-up places counts for no country.
 	 */
-	fictionalWorkCountry: true,
+	fictionalStoryPlace: true,
+	/**
+	 * How many of a character's works must be set in a country for it to count
+	 * (one odd crossover or game isn't enough: Spider-Man is from the USA, not Nepal).
+	 * The same goes for a UK citizen's nation: London in 2+ works → England, otherwise all four.
+	 */
+	fictionalWorksNeeded: 2,
 };
+
+/** The reason shown when a fictional character belongs to no real country. */
+export const FICTIONAL_WORLD_REASON = 'From a fictional world, no real country';
 
 // ---------------------------------------------------------------------------
 // Old countries → today's countries

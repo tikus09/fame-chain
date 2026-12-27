@@ -37,6 +37,8 @@ const PEOPLE: Record<string, string> = {
 	potter: 'Q3244512',
 	napoleon: 'Q517',
 	pikachu: 'Q9351',
+	spiderman: 'Q79037',
+	aang: 'Q1640011',
 };
 
 async function facts(who: keyof typeof PEOPLE): Promise<PersonFacts> {
@@ -150,9 +152,33 @@ describe('the United Kingdom: birthplace picks the nation', () => {
 // ---------- Real or fictional ----------
 
 describe('real people and fictional characters', () => {
-	it('a fictional character is a Fictional answer, from their citizenship (Sherlock Holmes: UK)', async () => {
-		expect(accepted(await check('sherlock', 'ENG', 'fictional'))).toBe(true);
+	it('Sherlock Holmes is from England: a UK citizen in the story, and most of his works are set in London', async () => {
 		expect((await facts('sherlock')).kind).toBe('fictional');
+		expect(accepted(await check('sherlock', 'ENG', 'fictional'))).toBe(true);
+		// 2+ works set in England pick the UK nation; one Arsène Lupin crossover in Paris isn't enough for France
+		expect(rejected(await check('sherlock', 'SCT', 'fictional'))).toBe(true);
+		expect(rejected(await check('sherlock', 'FRA', 'fictional'))).toBe(true);
+	});
+
+	it('Spider-Man is from the USA, not every country one of his games or films visits', async () => {
+		expect(accepted(await check('spiderman', 'USA', 'fictional'))).toBe(true);
+		for (const country of ['JPN', 'NPL', 'EGY', 'ITA', 'CZE']) {
+			expect(rejected(await check('spiderman', country, 'fictional')), country).toBe(true);
+		}
+	});
+
+	it('a character who only lives in a made-up world counts for no country (Aang, Pikachu)', async () => {
+		// Aang: one work in Wikidata says Vietnam; one work isn't enough
+		for (const country of ['VNM', 'CHN', 'JPN']) {
+			expect(await check('aang', country, 'fictional')).toEqual({ decided: true, accepted: false, reason: 'From a fictional world, no real country' });
+		}
+		expect(await check('pikachu', 'JPN', 'fictional')).toEqual({ decided: true, accepted: false, reason: 'From a fictional world, no real country' });
+	});
+
+	it('the country where a work was made doesn’t count', async () => {
+		const f = await facts('pikachu');
+		expect(f.kind).toBe('fictional');
+		expect(f.storyCountries).toEqual([]);
 	});
 
 	it('a fictional character can’t be named for a real-people category', async () => {
@@ -165,18 +191,11 @@ describe('real people and fictional characters', () => {
 		expect(v).toEqual({ decided: true, accepted: false, reason: 'Lionel Messi is a real person, not a fictional character' });
 	});
 
-	it('Harry Potter is a fictional character from the UK', async () => {
+	it('Harry Potter is a fictional character from England (his own story location)', async () => {
 		expect(accepted(await check('potter', 'ENG', 'fictional'))).toBe(true);
-	});
-
-	it('no citizenship listed: the country of origin of their works (Pikachu: Japan, and the US)', async () => {
-		const f = await facts('pikachu');
-		expect(f.kind).toBe('fictional');
-		expect(f.citizenships).toEqual([]);
-		expect(accepted(await check('pikachu', 'JPN', 'fictional'))).toBe(true);
-		const v = await check('pikachu', 'FRA', 'fictional');
+		const v = await check('potter', 'USA', 'fictional');
 		expect(rejected(v)).toBe(true);
-		expect(v.reason).toMatch(/from a work made in: Japan/);
+		expect(v.reason).toMatch(/^Not from United States \(.*United Kingdom/);
 	});
 });
 
@@ -217,7 +236,7 @@ describe('when Wikidata can’t decide, the table votes instead', () => {
 		citizenships: [],
 		birthplace: null,
 		sportCountries: [],
-		workCountries: [],
+		storyCountries: [],
 		occupations: [],
 		hasSport: false,
 		diedYear: null,

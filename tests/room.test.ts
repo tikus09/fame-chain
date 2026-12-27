@@ -6,6 +6,8 @@ import {
 	act,
 	finishCheck,
 	nameWithVote,
+	pauseForSearch,
+	resumeAfterSearch,
 	searchProblem,
 	startCheck,
 	viewFor,
@@ -427,6 +429,8 @@ describe('timers (Durable Object alarms) and away players', () => {
 		room = ok(send(room, ANNA, { t: 'draw' }));
 		room = ok(send(room, ANNA, { t: 'pick', country: 'A' }));
 		room = advance(room, ctx(T0 + 30_000));
+		expect(room.game!.step.name).toBe('backup'); // the short Back-Up pause
+		room = advance(room, ctx(T0 + 30_000 + CONFIG.backUpSeconds * 1000));
 		expect(turnUser(room)).toBe(BEN.id);
 		expect(room.game!.lastFailed).toEqual({ country: 'A', player: 'p1' });
 	});
@@ -637,5 +641,53 @@ describe('2.6 wildcard hands are secret', () => {
 		room = ok(send(room, ANNA, { t: 'pick', country: 'A' }));
 		room = ok(startCheck(room, ANNA.id, { id: 'Q615', label: 'Lionel Messi' }, 'secret-token', ctx()));
 		expect(JSON.stringify(viewFor(room, BEN.id))).not.toContain('secret-token');
+	});
+});
+
+// ---------- Wildcards in a room (Phase 6a) ----------
+
+describe('wildcards in a room', () => {
+	const giveCard = (room: RoomState, playerId: string, card: (typeof WILDCARDS)[number]): RoomState => ({
+		...room,
+		game: { ...room.game!, players: room.game!.players.map((p) => (p.id === playerId ? { ...p, hand: [...p.hand, card] } : p)) },
+	});
+
+	it('a player plays a card through the room; the server checks it', () => {
+		let room = giveCard(game(BEN), 'p1', 'knowitall');
+		expect(send(room, BEN, { t: 'play', wildcard: 'knowitall' }).error).toMatch(/don’t have/);
+		room = ok(send(room, ANNA, { t: 'play', wildcard: 'knowitall' }));
+		expect(room.game!.step).toEqual({ name: 'choose' });
+		room = ok(send(room, ANNA, { t: 'category', category: 'celebrities' }));
+		expect(room.game!.step).toEqual({ name: 'pick', category: 'celebrities' });
+	});
+
+	it('a Back-Up try is searched, checked and voted on like any answer, by the Back-Up player', () => {
+		let room = giveCard(game(BEN, CLEO), 'p3', 'back-up');
+		room = answer(room, 'A', 'Anna Wrong'); // check can't decide → vote
+		room = ok(send(room, BEN, { t: 'vote', accept: false })); // 1 of 2 can't be more than half: rejected
+		expect(room.game!.step).toMatchObject({ name: 'backup', country: 'A', failedBy: 'p1' });
+		expect(nextAlarm(room)).toBe((room.game!.step as { deadline: number }).deadline);
+		room = ok(send(room, CLEO, { t: 'play', wildcard: 'back-up' }));
+		expect(searchProblem(room, CLEO.id)).toBeNull();
+		expect(searchProblem(room, ANNA.id)).toMatch(/isn’t your turn/);
+		room = ok(startCheck(room, CLEO.id, { id: 'Q99', label: 'Cleo Pick' }, 'tb', ctx()));
+		room = finishCheck(room, 'tb', { decided: false, reason: 'no data' }, ctx());
+		expect(room.vote!.voters.sort()).toEqual([ANNA.id, BEN.id].sort()); // everyone but Cleo
+		room = ok(send(room, ANNA, { t: 'vote', accept: true }));
+		room = ok(send(room, BEN, { t: 'vote', accept: true }));
+		expect(room.game!.owners.A).toBe('p3');
+	});
+
+	it('the answer timer pauses during a search and the alarm waits for it', () => {
+		let room = game(BEN);
+		room = ok(send(room, ANNA, { t: 'draw' }, ctx(T0, 'athletes')));
+		room = ok(send(room, ANNA, { t: 'pick', country: 'A' }, ctx(T0)));
+		room = ok(pauseForSearch(room, ANNA.id, ctx(T0 + 5000)));
+		expect(nextAlarm(room)).toBe(T0 + 5000 + CONFIG.searchPauseMaxSeconds * 1000);
+		room = advance(room, ctx(T0 + 31_000)); // a slow search, past the old deadline: still naming
+		expect(room.game!.step.name).toBe('name');
+		room = resumeAfterSearch(room, ctx(T0 + 32_000));
+		expect(room.game!.step).toMatchObject({ name: 'name', deadline: T0 + 32_000 + 25_000 }); // the 25 s that were left
+		expect(pauseForSearch(room, BEN.id, ctx()).error).toMatch(/isn’t your turn/);
 	});
 });

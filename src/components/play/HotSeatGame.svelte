@@ -4,8 +4,12 @@
 	import Table from './Table.svelte';
 	import { CATEGORY_HINTS } from '../../../shared/config';
 	import {
+		actingPlayerId,
+		canPlayWildcard,
+		chooseCategory,
 		currentPlayerId,
 		draw,
+		playWildcard,
 		pick,
 		resolveCheck,
 		submitName,
@@ -53,7 +57,13 @@
 		message = outcome.error ? outcome.error.message : null;
 		if (outcome.state !== game) onchange(outcome.state);
 	}
-	const me = () => currentPlayerId(game);
+	/** Whoever acts now: the answering player (a Back-Up try) or the turn player. */
+	const me = () => actingPlayerId(game);
+
+	// The Back-Up pause: on one screen, a button for each player who can play Back-Up now.
+	const backUpPlayers = $derived(
+		game.step.name === 'backup' ? game.players.filter((p) => canPlayWildcard(game, p.id, 'back-up', map, now) === null).map((p) => p.id) : [],
+	);
 
 	function confirmQuit() {
 		if (game.step.name === 'over' || confirm('Quit this game? It can’t be resumed.')) onquit();
@@ -72,6 +82,9 @@
 	ondraw={() => run(draw(game, me(), ctx()))}
 	onpick={(code) => run(pick(game, me(), code, ctx()))}
 	onname={(person) => run(submitName(game, me(), person, ctx()))}
+	onplay={(playerId, wildcard) => run(playWildcard(game, playerId, wildcard, ctx()))}
+	oncategory={(category) => run(chooseCategory(game, currentPlayerId(game), category, ctx()))}
+	{backUpPlayers}
 >
 	{#snippet actions()}
 		<button type="button" class="btn btn-ghost" onclick={confirmQuit}>Quit game</button>

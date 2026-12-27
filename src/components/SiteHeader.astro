@@ -1,10 +1,19 @@
 ---
 // The header on every page: the name (goes home) on the left, the account on the right.
 // Logged out: Log in and Sign up. Logged in: your display name (goes to /me) and Log out.
+// The owner (ADMIN_EMAIL) also sees an Admin link with the number of suggestions waiting.
+import { env } from 'cloudflare:workers';
 import LogOutButton from './LogOutButton.svelte';
+import { isAdmin } from '../lib/admin';
 
 // Filled in by src/middleware.ts: the logged-in user, or null.
 const { user } = Astro.locals;
+const admin = isAdmin(user);
+let waiting = 0;
+if (admin) {
+	const row = await env.DB.prepare("SELECT COUNT(*) AS n FROM suggestions WHERE status = 'pending'").first<{ n: number }>();
+	waiting = row?.n ?? 0;
+}
 const path = Astro.url.pathname;
 const current = (href: string) => (path === href ? 'page' : undefined);
 ---
@@ -17,6 +26,18 @@ const current = (href: string) => (path === href ? 'page' : undefined);
 			{
 				user ? (
 					<>
+						{admin && (
+							<li>
+								<a class="nav-link" href="/admin/suggestions" aria-current={current('/admin/suggestions')}>
+									Admin
+									{waiting > 0 && (
+										<span class="badge" aria-label={`${waiting} waiting`}>
+											{waiting}
+										</span>
+									)}
+								</a>
+							</li>
+						)}
 						<li>
 							<a class="nav-link" href="/me" aria-current={current('/me')}>
 								<span class="visually-hidden">Your account: </span>
@@ -93,6 +114,20 @@ const current = (href: string) => (path === href ? 'page' : undefined);
 		overflow: hidden;
 		text-overflow: ellipsis;
 		white-space: nowrap;
+	}
+	/* Suggestions waiting for the owner */
+	.badge {
+		margin-left: 6px;
+		min-width: 22px;
+		height: 22px;
+		padding: 0 6px;
+		border-radius: 999px;
+		background: #fff;
+		color: var(--color-table);
+		font-size: var(--text-sm);
+		font-weight: var(--weight-bold);
+		display: inline-grid;
+		place-items: center;
 	}
 	.nav-link:hover {
 		background: rgb(255 255 255 / 0.15);
