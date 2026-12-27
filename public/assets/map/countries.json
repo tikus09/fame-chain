@@ -1959,7 +1959,6 @@
    "PNG"
   ],
   "FSM": [
-   "MHL",
    "NRU",
    "PLW",
    "USA"
@@ -1968,17 +1967,14 @@
    "FRA",
    "TON",
    "TUV",
-   "VUT",
-   "WSM"
+   "VUT"
   ],
   "KIR": [
    "FRA",
    "MHL",
-   "NRU",
-   "TUV"
+   "NRU"
   ],
   "MHL": [
-   "FSM",
    "KIR"
   ],
   "NRU": [
@@ -2001,11 +1997,9 @@
    "SLB"
   ],
   "WSM": [
-   "FJI",
    "FRA",
    "NZL",
    "TON",
-   "TUV",
    "USA"
   ],
   "SLB": [
@@ -2021,9 +2015,7 @@
   ],
   "TUV": [
    "FJI",
-   "FRA",
-   "KIR",
-   "WSM"
+   "FRA"
   ],
   "VUT": [
    "FJI",
@@ -3168,11 +3160,6 @@
   },
   {
    "a": "FSM",
-   "b": "MHL",
-   "by": "sea"
-  },
-  {
-   "a": "FSM",
    "b": "NRU",
    "by": "sea"
   },
@@ -3190,11 +3177,6 @@
    "a": "FJI",
    "b": "FRA",
    "by": "territory"
-  },
-  {
-   "a": "FJI",
-   "b": "WSM",
-   "by": "sea"
   },
   {
    "a": "FJI",
@@ -3732,11 +3714,6 @@
    "by": "sea"
   },
   {
-   "a": "KIR",
-   "b": "TUV",
-   "by": "sea"
-  },
-  {
    "a": "XKX",
    "b": "MNE",
    "by": "land"
@@ -4144,11 +4121,6 @@
   {
    "a": "WSM",
    "b": "TON",
-   "by": "sea"
-  },
-  {
-   "a": "WSM",
-   "b": "TUV",
    "by": "sea"
   },
   {
