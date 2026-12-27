@@ -145,8 +145,9 @@ export function wikidataSource(cache: Cache, options: FetchOptions = {}): Wikida
 		async person(qid) {
 			if (!isQid(qid)) throw new WikimediaError('Not a Wikidata item');
 			return (
-				await batched<RawPerson>('person:', [qid], async () => {
-					const rows = await sparql(`SELECT ?p ?v ?iso WHERE { VALUES ?item { wd:${qid} }
+				// 'v3': story places were added (Phase 6a), so older cached entries are fetched again.
+				await batched<RawPerson>('person:v3:', [qid], async () => {
+					const rows = await sparql(`SELECT ?p ?v ?iso ?w ?pl WHERE { VALUES ?item { wd:${qid} }
   { ?item wdt:P31 ?v BIND("P31" AS ?p) }
   UNION { ?item wdt:P27 ?v BIND("P27" AS ?p) OPTIONAL { ?v wdt:P298 ?iso } }
   UNION { ?item wdt:P19 ?v BIND("P19" AS ?p) }
@@ -155,7 +156,9 @@ export function wikidataSource(cache: Cache, options: FetchOptions = {}): Wikida
   UNION { ?item wdt:P106 ?v BIND("P106" AS ?p) }
   UNION { ?item wdt:P641 ?v BIND("P641" AS ?p) }
   UNION { ?item wdt:P570 ?v BIND("P570" AS ?p) }
-  UNION { ?item (wdt:P1441|wdt:P1080)/wdt:P495 ?v BIND("work" AS ?p) OPTIONAL { ?v wdt:P298 ?iso } } }`);
+  UNION { ?item wdt:P840|(wdt:P1080/wdt:P840) ?v BIND("story" AS ?p) }
+  UNION { ?item (wdt:P840|(wdt:P1080/wdt:P840))/wdt:P17 ?v BIND("storyCountry" AS ?p) OPTIONAL { ?v wdt:P298 ?iso } }
+  UNION { ?item wdt:P1441 ?w . ?w wdt:P840 ?pl . ?pl wdt:P17 ?v BIND("workCountry" AS ?p) OPTIONAL { ?v wdt:P298 ?iso } } }`);
 					const raw: RawPerson = {
 						classes: [],
 						citizenships: [],
@@ -165,10 +168,12 @@ export function wikidataSource(cache: Cache, options: FetchOptions = {}): Wikida
 						occupations: [],
 						sports: [],
 						died: [],
-						workCountries: [],
+						storyPlaces: [],
+						storyCountries: [],
+						workPlaces: [],
 						iso: {},
 					};
-					const field: Record<string, keyof Omit<RawPerson, 'iso'>> = {
+					const field: Record<string, keyof Omit<RawPerson, 'iso' | 'workPlaces'>> = {
 						P31: 'classes',
 						P27: 'citizenships',
 						P19: 'birthplaces',
@@ -177,9 +182,16 @@ export function wikidataSource(cache: Cache, options: FetchOptions = {}): Wikida
 						P106: 'occupations',
 						P641: 'sports',
 						P570: 'died',
-						work: 'workCountries',
+						story: 'storyPlaces',
+						storyCountry: 'storyCountries',
 					};
 					for (const row of rows) {
+						if (row.p?.value === 'workCountry') {
+							const entry = { work: idOf(row.w?.value), place: idOf(row.pl?.value), country: idOf(row.v?.value) };
+							if (entry.work && entry.place && entry.country && !raw.workPlaces.some((e) => e.work === entry.work && e.place === entry.place)) raw.workPlaces.push(entry);
+							if (row.iso?.value) raw.iso[entry.country] = row.iso.value;
+							continue;
+						}
 						const key = field[row.p?.value ?? ''];
 						const value = row.p?.value === 'P570' ? (row.v?.value ?? '') : idOf(row.v?.value);
 						if (!key || !value || value.startsWith('.well-known')) continue; // skip "unknown value"

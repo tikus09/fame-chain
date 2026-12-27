@@ -76,7 +76,7 @@ If all three match, the answer is accepted. If any of them doesn't, the answer i
 **3.5 What "from a country" means.**
 
 - A real person counts for a country if they were born there, are a citizen, or represented it (for example in a national team).
-- A fictional character counts for the country their story is set in. If the story has no country, use the country the creator is from.
+- A fictional character counts for a country only if they belong to a real country in their story: their citizenship in the story, or the story is set in a real place in that country (for example Sherlock Holmes: England, Spider-Man: the United States). The country where the book, film or game was made doesn't count. A character who only lives in a made-up world (for example Aang, Frodo or Pikachu) doesn't count for any country.
 
 **3.6 Suggest a person.** If the check rejects someone you're sure is right, for example a famous person who is missing from Wikipedia, press the **Suggest this person** button. The suggestion goes to the game's owner, who reviews it and adds the correct ones, so they're accepted in future games.
 

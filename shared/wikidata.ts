@@ -15,6 +15,7 @@ import {
 	FICTIONAL_CHARACTER,
 	HISTORICAL_COUNTRIES,
 	HUMAN,
+	FICTIONAL_WORLD_REASON,
 	NATIONALITY,
 	TERRITORY_ISO,
 	UK_NATIONS,
@@ -43,8 +44,12 @@ export interface RawPerson {
 	sports: string[];
 	/** Date of death (P570), e.g. "1934-07-04T00:00:00Z". */
 	died: string[];
-	/** Country of origin (P495) of the works they appear in (P1441) or their fictional universe (P1080). */
-	workCountries: string[];
+	/** Where their own story is set: narrative location (P840) of the item or its fictional universe (P1080). */
+	storyPlaces: string[];
+	/** The real country each of those places is in (P17). Made-up places have none. */
+	storyCountries: string[];
+	/** For each work they appear in (P1441): a real place it is set in (P840) and that place's country (P17). */
+	workPlaces: { work: string; place: string; country: string }[];
 	/** Country → its ISO 3166-1 alpha-3 code (P298), where Wikidata has one. */
 	iso: Record<string, string>;
 }
@@ -84,8 +89,8 @@ export interface PersonFacts {
 	birthplace: Place | null;
 	/** Countries they represented in sport. */
 	sportCountries: Place[];
-	/** Fictional characters: countries of origin of their works. */
-	workCountries: Place[];
+	/** Fictional characters: the real countries their story is set in. */
+	storyCountries: Place[];
 	occupations: { qid: string; label: string; categories: Category[] }[];
 	hasSport: boolean;
 	diedYear: number | null;
@@ -156,12 +161,40 @@ export async function personFacts(
 	// Occupations → categories
 	const reachedRoots = raw.occupations.length > 0 ? await source.reach(raw.occupations, 'P279', Object.keys(OCCUPATION_ROOTS)) : {};
 
-	const useWorks = kind === 'fictional' && NATIONALITY.fictionalWorkCountry && raw.citizenships.length === 0;
-	const workIds = useWorks ? raw.workCountries : [];
-	const countryIds = [...new Set([...raw.citizenships, ...raw.sportCountries, ...workIds, ...(birthCountry ? [birthCountry] : [])])];
+	// Fictional characters: the real countries their story is set in (3.5), and
+	// the UK nation of those places (a story set in London is set in England).
+	// Their own story places count; a work's place counts if enough of their works agree.
+	const useStory = kind === 'fictional' && NATIONALITY.fictionalStoryPlace;
+	const needed = NATIONALITY.fictionalWorksNeeded;
+	const worksPer = (pairs: [string, string][]) => {
+		const works = new Map<string, Set<string>>();
+		for (const [key, work] of pairs) (works.get(key) ?? works.set(key, new Set()).get(key)!).add(work);
+		return [...works].filter(([, w]) => w.size >= needed).map(([key]) => key);
+	};
+	const storyIds = useStory
+		? [...new Set([...raw.storyCountries, ...worksPer(raw.workPlaces.map((e) => [e.country, e.work]))])]
+		: [];
+	let storyNations: string[] = [];
+	if (useStory) {
+		const ownUk = raw.storyCountries.includes(UNITED_KINGDOM) ? raw.storyPlaces.slice(0, 8) : [];
+		const workUk = raw.workPlaces.filter((e) => e.country === UNITED_KINGDOM);
+		const places = [...new Set([...ownUk, ...workUk.map((e) => e.place)])].slice(0, 20);
+		if (places.length > 0) {
+			const reached = await source.reach(places, 'P131', Object.keys(UK_NATIONS));
+			const nationOf = (place: string) => (reached[place] ?? []).map((n) => UK_NATIONS[n])[0];
+			const own = ownUk.map(nationOf).filter((n): n is string => !!n);
+			const fromWorks = worksPer(workUk.map((e) => [nationOf(e.place) ?? '', e.work] as [string, string]).filter(([n]) => n));
+			storyNations = [...new Set([...own, ...fromWorks])];
+		}
+	}
+
+	const countryIds = [...new Set([...raw.citizenships, ...raw.sportCountries, ...storyIds, ...(birthCountry ? [birthCountry] : [])])];
 	const labels = await source.labels([...new Set([qid, ...countryIds, ...raw.occupations])]);
 
-	const ukCodes = () => (birthNation ? [birthNation] : UK_CODES);
+	// The UK nations a UK citizen (or a story in the UK) counts for: by birthplace,
+	// or for fictional characters by where the story is set; otherwise all four.
+	const ukNations = kind === 'fictional' ? storyNations : birthNation ? [birthNation] : [];
+	const ukCodes = () => (ukNations.length > 0 ? ukNations : UK_CODES);
 	function codesOf(id: string, birthCodes: string[] = []): string[] {
 		const historical = HISTORICAL_COUNTRIES[id];
 		if (historical) {
@@ -192,7 +225,7 @@ export async function personFacts(
 		citizenships: raw.citizenships.map((id) => place(id)),
 		birthplace: birthCountry ? place(birthCountry, false) : null,
 		sportCountries: raw.sportCountries.map((id) => place(id)),
-		workCountries: workIds.map((id) => place(id, false)),
+		storyCountries: storyIds.map((id) => place(id, false)),
 		occupations: raw.occupations.map((id) => ({
 			qid: id,
 			label: labels[id] ?? id,
@@ -217,10 +250,9 @@ export type Verdict =
 export function countriesOf(facts: PersonFacts): { codes: Set<string>; sources: { via: string; places: Place[] }[]; known: boolean } {
 	const sources: { via: string; places: Place[] }[] = [];
 	if (facts.kind === 'fictional') {
+		// Citizenship in the story, and the real countries the story is set in (3.5).
 		if (facts.citizenships.length > 0) sources.push({ via: 'citizenship', places: facts.citizenships });
-		else if (NATIONALITY.fictionalWorkCountry && facts.workCountries.length > 0) {
-			sources.push({ via: 'from a work made in', places: facts.workCountries });
-		}
+		if (NATIONALITY.fictionalStoryPlace && facts.storyCountries.length > 0) sources.push({ via: 'story set in', places: facts.storyCountries });
 	} else {
 		if (NATIONALITY.citizenship && facts.citizenships.length > 0) sources.push({ via: 'citizenship', places: facts.citizenships });
 		if (NATIONALITY.birthplace && facts.birthplace) sources.push({ via: 'born in', places: [facts.birthplace] });
@@ -267,6 +299,10 @@ export function judge(facts: PersonFacts, country: string, category: Category, c
 
 	// 2. Country (several nationalities: all count)
 	const { codes, sources, known } = countriesOf(facts);
+	// A fictional character with no real country in their story: a clear no (3.5).
+	if (facts.kind === 'fictional' && sources.length === 0) {
+		return { decided: true, accepted: false, reason: FICTIONAL_WORLD_REASON };
+	}
 	if (!known) {
 		const mentioned = sources.flatMap((s) => s.places.map((p) => p.label));
 		return {
