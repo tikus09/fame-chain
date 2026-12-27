@@ -7,7 +7,9 @@
 	import Lobby from './Lobby.svelte';
 	import RoomGame from './RoomGame.svelte';
 	import type { MapData } from '../../../shared/engine';
-	import type { Intent, RoomState } from '../../../shared/room';
+	import type { RoomView } from '../../../shared/room';
+	import type { Candidate } from '../../../shared/wikidata';
+	import type { ClientIntent } from './RoomGame.svelte';
 
 	interface Props {
 		code: string;
@@ -16,7 +18,9 @@
 	}
 	let { code, map, countryNames }: Props = $props();
 
-	let room = $state<RoomState | null>(null);
+	let room = $state<RoomView | null>(null);
+	/** This player's latest search results (only they get them). */
+	let candidates = $state<{ query: string; people: Candidate[] } | null>(null);
 	let you = $state('');
 	let status = $state<'connecting' | 'open' | 'reconnecting'>('connecting');
 	let message = $state<string | null>(null);
@@ -50,6 +54,8 @@
 				you = data.you;
 				offset = data.now - Date.now();
 				now = data.now;
+			} else if (data.t === 'candidates') {
+				candidates = { query: data.query, people: data.people };
 			} else if (data.t === 'error') {
 				showMessage(data.message);
 			}
@@ -63,7 +69,7 @@
 		};
 	}
 
-	function send(intent: Intent) {
+	function send(intent: ClientIntent) {
 		if (socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify(intent));
 		else showMessage('Not connected right now. Trying to reconnect…');
 	}
@@ -114,7 +120,7 @@
 {:else if room.phase === 'lobby'}
 	<Lobby {room} {you} {message} {send} onleave={leave} />
 {:else}
-	<RoomGame {room} {you} {map} {countryNames} {now} {message} {send} />
+	<RoomGame {room} {you} {map} {countryNames} {now} {message} {candidates} {send} />
 {/if}
 
 <style>

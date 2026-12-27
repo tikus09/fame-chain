@@ -7,23 +7,44 @@
 // WebSocket hibernation: the object can sleep while everyone is just looking at
 // the board. Each socket carries who it belongs to (serializeAttachment), and
 // the room is kept in storage, so nothing is lost when it wakes up again.
+//
+// Name checks (Phase 5): the player searches (the results go only to them),
+// picks a person, and the check runs here against Wikidata (src/server/wikimedia.ts,
+// cached in D1) and the owner's approved extra people. If it can't decide, the
+// table votes. Each player is sent only their own wildcard hand (2.6).
 import { DurableObject } from 'cloudflare:workers';
 import map from '../../public/assets/map/countries.json';
+import { CATEGORIES, type Category } from '../../shared/config';
 import type { Ctx, MapData } from '../../shared/engine';
+import { judge, personFacts, type Candidate } from '../../shared/wikidata';
+import { getExtraPerson, judgeExtraPerson, searchExtraPeople } from '../lib/suggestions';
+import { d1Cache, searchPeople, wikidataSource } from './wikimedia';
 import {
 	act,
 	advance,
 	connect,
 	createRoom,
 	disconnect,
+	finishCheck,
+	nameWithVote,
 	nextAlarm,
+	searchProblem,
+	startCheck,
 	syncOnline,
+	viewFor,
+	type CheckVerdict,
 	type Intent,
 	type RoomState,
 	type RoomUser,
+	type RoomView,
 } from '../../shared/room';
 
 const MAP: MapData = { codes: map.countries.map((c) => c.code), neighbours: map.neighbours };
+const CODES = new Set(MAP.codes);
+const COUNTRY_NAMES: Record<string, string> = Object.fromEntries(map.countries.map((c) => [c.code, c.name]));
+
+/** What a player can send on top of the room intents: searching for a name and picking a result. */
+type NameIntent = { t: 'search'; query: string } | { t: 'choose'; id: string };
 
 /** Who a socket belongs to (kept with the socket while the object sleeps). */
 interface Attachment {
@@ -33,7 +54,8 @@ interface Attachment {
 
 /** What the server sends. */
 export type ServerMessage =
-	| { t: 'state'; room: RoomState; you: string; now: number }
+	| { t: 'state'; room: RoomView; you: string; now: number }
+	| { t: 'candidates'; query: string; people: Candidate[] }
 	| { t: 'error'; message: string };
 
 /** Randomness from the Workers crypto API: 0 ≤ x < 1. */
@@ -81,7 +103,8 @@ export class RoomDurableObject extends DurableObject<Env> {
 		for (const ws of this.ctx.getWebSockets()) {
 			const who = ws.deserializeAttachment() as Attachment | null;
 			if (!who) continue;
-			this.sendTo(ws, { t: 'state', room: this.room, you: who.userId, now });
+			// Each player gets their own view: other players' wildcards are hidden (2.6).
+			this.sendTo(ws, { t: 'state', room: viewFor(this.room, who.userId), you: who.userId, now });
 		}
 	}
 
@@ -144,19 +167,106 @@ export class RoomDurableObject extends DurableObject<Env> {
 	async webSocketMessage(ws: WebSocket, message: string | ArrayBuffer): Promise<void> {
 		const who = ws.deserializeAttachment() as Attachment | null;
 		if (!who || !this.room) return;
-		let intent: Intent;
+		if (typeof message === 'string' && message.length > 4000) return;
+		let intent: Intent | NameIntent;
 		try {
 			intent = JSON.parse(typeof message === 'string' ? message : new TextDecoder().decode(message));
 		} catch {
 			this.sendTo(ws, { t: 'error', message: 'Invalid message.' });
 			return;
 		}
-		if (typeof message === 'string' && message.length > 4000) return;
-		const outcome = act(this.room, who.userId, intent, this.gameCtx());
+		if (intent?.t === 'search') return this.search(ws, who, String(intent.query ?? '').slice(0, 100));
+		if (intent?.t === 'choose') return this.choose(ws, who, String(intent.id ?? ''));
+		const outcome = act(this.room, who.userId, intent as Intent, this.gameCtx());
 		this.room = outcome.room;
 		await this.save();
 		if (outcome.error) this.sendTo(ws, { t: 'error', message: outcome.error });
 		this.broadcast();
+	}
+
+	// ---------- Name checks (Phase 5) ----------
+
+	/**
+	 * The player typed a name: search the owner's extra people and Wikipedia, and
+	 * send the matches to that player only. If Wikipedia can't be searched, the
+	 * typed name goes to a vote so the game never gets stuck.
+	 */
+	private async search(ws: WebSocket, who: Attachment, query: string): Promise<void> {
+		if (!this.room) return;
+		const problem = searchProblem(this.room, who.userId);
+		if (problem) return this.sendTo(ws, { t: 'error', message: problem });
+		if (query.trim().length < 2) return this.sendTo(ws, { t: 'error', message: 'Type at least 2 letters.' });
+
+		const cache = d1Cache(this.env.DB);
+		let people: Candidate[];
+		try {
+			const [extra, wiki] = await Promise.all([
+				searchExtraPeople(this.env.DB, query),
+				searchPeople(query, cache, wikidataSource(cache, { maxRequests: 12 }), { timeoutMs: 6000 }),
+			]);
+			people = [...extra, ...wiki].slice(0, 5);
+		} catch (error) {
+			console.error('Search failed', error);
+			const outcome = nameWithVote(this.room, who.userId, query, 'Couldn’t search Wikipedia right now, so the table votes.', this.gameCtx());
+			this.room = outcome.room;
+			await this.save();
+			if (outcome.error) this.sendTo(ws, { t: 'error', message: outcome.error });
+			this.broadcast();
+			return;
+		}
+		// Remember what was offered, so a pick can only be one of these (and survives hibernation).
+		await this.ctx.storage.put(`offered:${who.userId}`, people);
+		this.sendTo(ws, { t: 'candidates', query, people });
+	}
+
+	/** The player picked one of the offered people: the answer goes in and the check runs. */
+	private async choose(ws: WebSocket, who: Attachment, id: string): Promise<void> {
+		if (!this.room) return;
+		const offered = (await this.ctx.storage.get<Candidate[]>(`offered:${who.userId}`)) ?? [];
+		const person = offered.find((p) => p.id === id);
+		if (!person) return this.sendTo(ws, { t: 'error', message: 'Search again and pick someone from the list.' });
+
+		const token = crypto.randomUUID();
+		const started = startCheck(this.room, who.userId, person, token, this.gameCtx());
+		this.room = started.room;
+		await this.save();
+		if (started.error) {
+			this.sendTo(ws, { t: 'error', message: started.error });
+			this.broadcast();
+			return;
+		}
+		await this.ctx.storage.delete(`offered:${who.userId}`);
+		this.broadcast(); // everyone sees "Checking Lionel Messi…"
+
+		const step = this.room.game?.step;
+		const verdict =
+			step?.name === 'check' ? await this.runCheck(person, step.country, step.category) : ({ decided: false, reason: 'the turn changed' } as const);
+		// The room may have moved on while Wikidata answered: finishCheck ignores an old check.
+		this.room = finishCheck(this.room, token, verdict, this.gameCtx());
+		await this.save();
+		this.broadcast();
+	}
+
+	/** Checks a picked person (rulebook 3.1): an approved extra person, or Wikidata. Never throws. */
+	private async runCheck(person: Candidate, country: string, category: Category): Promise<CheckVerdict> {
+		try {
+			if (!(CATEGORIES as readonly string[]).includes(category) || category === 'friends-family') {
+				return { decided: false, reason: 'this category is voted on' };
+			}
+			if (person.id.startsWith('extra:')) {
+				const extra = await getExtraPerson(this.env.DB, Number(person.id.slice(6)));
+				return extra ? judgeExtraPerson(extra, country, category) : { decided: false, reason: 'that person was removed' };
+			}
+			const cache = d1Cache(this.env.DB);
+			const facts = await personFacts(person.id, wikidataSource(cache, { maxRequests: 12 }), CODES, {
+				label: person.label,
+				description: person.description,
+			});
+			return judge(facts, country, category, COUNTRY_NAMES);
+		} catch (error) {
+			console.error('Check failed', error);
+			return { decided: false, reason: 'Wikidata didn’t answer' };
+		}
 	}
 
 	async webSocketClose(ws: WebSocket, code: number, reason: string): Promise<void> {

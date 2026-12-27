@@ -1,0 +1,8 @@
+# Copy this file to ".dev.vars" for local development, then fill in real values.
+# .dev.vars is in .gitignore: never commit it.
+#
+# On Cloudflare, set the same values as secrets:
+#   npx wrangler secret put ADMIN_EMAIL
+
+# The owner's account email: that account can open /admin/suggestions.
+ADMIN_EMAIL=you@example.com

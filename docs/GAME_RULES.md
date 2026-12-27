@@ -55,6 +55,8 @@ Wildcards add attacks, alliances, sabotage and surprises. In Slow-paced and Infi
 
 **2.5 After a failed claim.** If a player fails to claim a country, the next player may try for the same country straight away.
 
+**2.6 Wildcard hands are secret.** The other players only see how many wildcards you hold, not which ones. A wildcard is shown to everyone when it's played.
+
 ## 3. Checking answers and what counts
 
 **3.1 Automatic check.** For Athletes, History & Science, Celebrities and Fictional Characters there is no vote. The game looks the name up on Wikipedia and checks three things:

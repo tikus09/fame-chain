@@ -97,6 +97,11 @@ export const CONFIG = {
 	 * timer (a missing vote counts as yes). Same as the Friends & Family vote.
 	 */
 	voteSeconds: 10,
+	/**
+	 * Online rooms: if the automatic name check (Wikidata) hasn't answered after
+	 * this many seconds, the table votes instead, so the game never gets stuck.
+	 */
+	checkSeconds: 15,
 
 	/** Online rooms: room codes are this long (1.2). */
 	roomCodeLength: 5,

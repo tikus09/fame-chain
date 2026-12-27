@@ -44,6 +44,21 @@ export function createTestDb(): { db: D1Database; sqlite: DatabaseSync } {
 	for (const file of readdirSync(migrationsDir).filter((f) => f.endsWith('.sql')).sort()) {
 		sqlite.exec(readFileSync(migrationsDir + file, 'utf8'));
 	}
-	const db = { prepare: (sql: string) => new Statement(sqlite, sql) };
+	const db = {
+		prepare: (sql: string) => new Statement(sqlite, sql),
+		// Like D1: all statements in one transaction, all or nothing.
+		async batch(statements: Statement[]) {
+			sqlite.exec('BEGIN');
+			try {
+				const results = [];
+				for (const s of statements) results.push(await s.run());
+				sqlite.exec('COMMIT');
+				return results;
+			} catch (error) {
+				sqlite.exec('ROLLBACK');
+				throw error;
+			}
+		},
+	};
 	return { db: db as unknown as D1Database, sqlite };
 }

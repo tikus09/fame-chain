@@ -85,7 +85,7 @@ export type Step =
 	| { name: 'pick'; category: Category }
 	| { name: 'name'; category: Category; country: string; deadline: number }
 	/** Waiting for the answer check (section 3). For now: the Accept / Reject buttons. */
-	| { name: 'check'; category: Category; country: string; person: string }
+	| { name: 'check'; category: Category; country: string; person: string; personId?: string }
 	| { name: 'over' };
 
 export type GameEvent =
@@ -138,6 +138,43 @@ export interface GameState {
 	timeUp: boolean;
 	result: GameResult | null;
 	log: GameEvent[];
+}
+
+// ---------------------------------------------------------------------------
+// What each player may see (2.6: wildcard hands are secret)
+// ---------------------------------------------------------------------------
+
+/** A player as someone else sees them: their wildcards are hidden, only how many. */
+export interface PlayerView extends Omit<Player, 'hand'> {
+	/** Their wildcards, or null when they belong to someone else (secret). */
+	hand: WildcardId[] | null;
+	handSize: number;
+}
+
+/** A drawn card as someone else sees it: a wildcard without saying which. */
+export type CardView = Card | { kind: 'wildcard'; wildcard: null };
+
+export type GameEventView = Exclude<GameEvent, { type: 'drew' }> | { type: 'drew'; player: string; card: CardView; at: number };
+
+/** The game as one player may see it. */
+export interface GameView extends Omit<GameState, 'players' | 'log'> {
+	players: PlayerView[];
+	log: GameEventView[];
+}
+
+/**
+ * The game as `viewer` may see it (2.6): everything, except other players'
+ * wildcards, which show only as a count (also when they draw one). `null`: nobody's hand.
+ * A wildcard is shown to everyone when it's played (Phase 6).
+ */
+export function viewFor(state: GameState, viewer: string | null): GameView {
+	return {
+		...state,
+		players: state.players.map((p) => ({ ...p, hand: p.id === viewer ? p.hand : null, handSize: p.hand.length })),
+		log: state.log.map((e) =>
+			e.type === 'drew' && e.card.kind === 'wildcard' && e.player !== viewer ? { ...e, card: { kind: 'wildcard', wildcard: null } } : e,
+		),
+	};
 }
 
 export type ErrorCode =
@@ -253,9 +290,9 @@ export function shuffle<T>(items: readonly T[], rng: () => number): T[] {
 // Reading the state
 // ---------------------------------------------------------------------------
 
-export const currentPlayerId = (state: GameState): string => state.turnOrder[state.turnIndex];
-export const getPlayer = (state: GameState, id: string): Player => state.players.find((p) => p.id === id)!;
-export const countriesOf = (state: GameState, playerId: string): string[] =>
+export const currentPlayerId = (state: Pick<GameState, 'turnOrder' | 'turnIndex'>): string => state.turnOrder[state.turnIndex];
+export const getPlayer = <P extends { id: string }>(state: { players: P[] }, id: string): P => state.players.find((p) => p.id === id)!;
+export const countriesOf = (state: Pick<GameState, 'owners'>, playerId: string): string[] =>
 	Object.keys(state.owners).filter((code) => state.owners[code] === playerId);
 
 /**
@@ -263,7 +300,7 @@ export const countriesOf = (state: GameState, playerId: string): string[] =>
  * country (4.2), otherwise only countries next to one they own (4.3, 4.4).
  * With free placement on (section 10), any free country.
  */
-export function claimableCountries(state: GameState, playerId: string, map: MapData): string[] {
+export function claimableCountries(state: Pick<GameState, 'owners' | 'settings'>, playerId: string, map: MapData): string[] {
 	const isFree = (code: string) => !(code in state.owners);
 	const mine = countriesOf(state, playerId);
 	if (state.settings.freePlacement || mine.length === 0) return map.codes.filter(isFree);
@@ -347,12 +384,12 @@ export function normalizeName(name: string): string {
 }
 
 /** Seconds left to name a person (2.1 step 4), or null outside the naming step. */
-export function answerSecondsLeft(state: GameState, now: number): number | null {
+export function answerSecondsLeft(state: Pick<GameState, 'step'>, now: number): number | null {
 	return state.step.name === 'name' ? Math.max(0, Math.ceil((state.step.deadline - now) / 1000)) : null;
 }
 
 /** Milliseconds left on the game clock (never below 0). */
-export const clockLeft = (state: GameState, now: number): number => Math.max(0, state.endsAt - now);
+export const clockLeft = (state: Pick<GameState, 'endsAt'>, now: number): number => Math.max(0, state.endsAt - now);
 
 // ---------------------------------------------------------------------------
 // The deck (1.4)
@@ -492,22 +529,40 @@ export function pick(state: GameState, playerId: string, country: string, ctx: C
  * Step 4: name a person. A name that's already been used is refused with a
  * warning, and you can try another while you have time left (2.4). Otherwise
  * the answer goes to the check (step 5) and the timer stops.
+ *
+ * `personId`: who the name means, when known (online: the Wikidata ID, e.g.
+ * "Q615"). Then "once per game" goes by that, so "Messi" and "Lionel Messi" are
+ * the same person. Without it (hot-seat, Friends & Family), by the written name.
  */
-export function submitName(state: GameState, playerId: string, person: string, ctx: Ctx): Outcome {
+export function submitName(state: GameState, playerId: string, person: string, ctx: Ctx, personId?: string): Outcome {
 	const start = begin(state, playerId, 'name', ctx);
 	if (start.error) return start;
 	const next = start.state;
 	if (next.step.name !== 'name') return start;
-	const key = normalizeName(person);
-	if (!key) return fail(next, 'name-empty', 'Type a name first.');
+	const key = personKey(person, personId);
+	if (!normalizeName(person)) return fail(next, 'name-empty', 'Type a name first.');
 	const used = next.usedNames[key];
 	if (used) {
 		const by = getPlayer(next, used.player).name;
 		return fail(next, 'name-used', `${used.person} has already been named by ${by}. Try someone else.`);
 	}
 	return {
-		state: { ...next, step: { name: 'check', category: next.step.category, country: next.step.country, person: person.trim() } },
+		state: {
+			...next,
+			step: {
+				name: 'check',
+				category: next.step.category,
+				country: next.step.country,
+				person: person.trim(),
+				...(personId ? { personId } : {}),
+			},
+		},
 	};
+}
+
+/** What "the same person" means for 2.4: their ID when known, otherwise the tidied-up name. */
+export function personKey(person: string, personId?: string): string {
+	return personId ? `id:${personId}` : normalizeName(person);
 }
 
 /**
@@ -522,7 +577,7 @@ export function resolveCheck(state: GameState, playerId: string, accepted: boole
 	if (start.error) return start;
 	let next = start.state;
 	if (next.step.name !== 'check') return start;
-	const { country, person, category } = next.step;
+	const { country, person, category, personId } = next.step;
 
 	if (accepted) {
 		const players = next.players.map((p) => (p.id === playerId ? { ...p, names: [...p.names, person] } : p));
@@ -530,7 +585,7 @@ export function resolveCheck(state: GameState, playerId: string, accepted: boole
 			...next,
 			players,
 			owners: { ...next.owners, [country]: playerId },
-			usedNames: { ...next.usedNames, [normalizeName(person)]: { player: playerId, person } },
+			usedNames: { ...next.usedNames, [personKey(person, personId)]: { player: playerId, person } },
 			log: [...next.log, { type: 'claimed', player: playerId, country, person, category, at: ctx.now }],
 		};
 	} else {

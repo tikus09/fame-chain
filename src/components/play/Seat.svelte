@@ -2,10 +2,11 @@
 	// One player's place at the table: name in their colour, their empire, their
 	// wildcards, and their names box (rulebook 1.6: everyone can see it).
 	import { WILDCARD_NAMES } from '../../../shared/config';
-	import type { Player } from '../../../shared/engine';
+	import type { PlayerView } from '../../../shared/engine';
 
 	interface Props {
-		player: Player;
+		/** As this screen may see them: other players' wildcards are hidden (rulebook 2.6). */
+		player: PlayerView;
 		countries: number;
 		chain: number;
 		active: boolean;
@@ -39,9 +40,12 @@
 		<span>chain <b>{chain}</b></span>
 		<span class="order">#{order} in turn order</span>
 	</p>
-	{#if player.hand.length > 0}
+	{#if player.handSize > 0}
+		<!-- Your own wildcards by name; everyone else's only as a count (2.6: hands are secret). -->
 		<p class="hand" title="Wildcards in hand (playing them comes in a later phase)">
-			🃏 {player.hand.map((w) => WILDCARD_NAMES[w]).join(', ')}
+			🃏 {player.hand
+				? player.hand.map((w) => WILDCARD_NAMES[w]).join(', ')
+				: `${player.handSize} ${player.handSize === 1 ? 'wildcard' : 'wildcards'}`}
 		</p>
 	{/if}
 	<div class="names" aria-label="Names box">
