@@ -128,9 +128,9 @@ describe('6.1–6.3 playing a wildcard', () => {
 	});
 
 	it('wildcards from later phases have no Play yet', () => {
-		const s = give(twoEmpires(), 'p1', 'attack');
-		expect(can(s, 'p1', 'attack')).toMatch(/later phase/);
-		expect(playWildcard(s, 'p1', 'attack', ctx()).error?.code).toBe('not-implemented');
+		const s = give(twoEmpires(), 'p1', 'alliance');
+		expect(can(s, 'p1', 'alliance')).toMatch(/later phase/);
+		expect(playWildcard(s, 'p1', 'alliance', ctx()).error?.code).toBe('not-implemented');
 	});
 });
 

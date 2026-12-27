@@ -7,6 +7,10 @@
 		actingPlayerId,
 		arrangeSpy,
 		buy,
+		attack,
+		chooseScoutCategory,
+		endTurnAfterAttack,
+		giveUp,
 		canPlayWildcard,
 		makeOffer,
 		respondOffer,
@@ -92,7 +96,11 @@
 	onplay={(playerId, wildcard, choices) => run(playWildcard(game, playerId, wildcard, ctx(), choices))}
 	onarrange={(order) => run(arrangeSpy(game, currentPlayerId(game), order, ctx()))}
 	oncategory={(category) => run(chooseCategory(game, currentPlayerId(game), category, ctx()))}
-	onbuy={(item) => run(buy(game, currentPlayerId(game), item, ctx()))}
+	onbuy={(playerId, item, country) => run(buy(game, playerId, item, ctx(), country))}
+	onattack={(country, free) => run(attack(game, currentPlayerId(game), country, ctx(), free ? 'free' : 'fame'))}
+	onscout={(category) => run(chooseScoutCategory(game, currentPlayerId(game), category, ctx()))}
+	ongiveup={(playerId) => run(giveUp(game, playerId, ctx()))}
+	onendturn={() => run(endTurnAfterAttack(game, currentPlayerId(game), ctx()))}
 	onoffer={(offer) => run(makeOffer(game, currentPlayerId(game), offer, ctx()))}
 	onrespond={(playerId, accept) => run(respondOffer(game, playerId, accept, ctx()))}
 	{anytimePlayers}

@@ -169,9 +169,38 @@ export const CONFIG = {
 	/** 2.3 and 11: no hand limit. */
 	handLimit: Infinity,
 
-	/** 11: attack cost and reparations with Fame (Phase 7b). */
+	/** 9.4 and 11: an attack paid with Fame costs this much (the Attack and Navy wildcards make it free). */
 	attackCostFame: 3,
+	/** 7.5 and 11: the defender wins: the attacker pays them this much (or all their Fame if they have less). */
 	reparationsFame: 3,
+	/** 7.4 and 11: seconds for each answer in a duel. */
+	duelSeconds: 15,
+	/** 9.3: army upgrades. Veterans, Scouts and Blitzkrieg are bought in that order; Navy any time. */
+	upgradePrices: {
+		veterans: 8,
+		scouts: 12,
+		blitzkrieg: 18,
+		navy: 10,
+	},
+	/** 9.3 Veterans: this many more seconds per answer in duels you start. */
+	veteransSeconds: 5,
+	/** 9.3 Scouts: when you attack, draw this many categories and pick one. */
+	scoutsCategories: 2,
+	/** 9.3 Scouts: seconds to pick the category (then the first one is used). */
+	scoutsSeconds: 15,
+	/** 9.3: attacks per turn (Blitzkrieg: more). */
+	attacksPerTurn: 1,
+	blitzkriegAttacksPerTurn: 2,
+	/** 9.5: defences, built one level at a time on one country. The price is for that level. */
+	defencePrices: {
+		wall: 4,
+		fort: 6,
+		castle: 10,
+	},
+	/** 9.5 Castle: attacking it costs this much Fame extra (also with the Attack or Navy wildcard). */
+	castleAttackExtra: 3,
+	/** 9.5 Reinforcements: bought by the defender during a duel, once per duel, for 1 extra skip. */
+	reinforcementsFame: 2,
 
 	/** Section 9: the modes with Fame and the shop (Fast-paced has none). */
 	fameModes: ['slow', 'infinite'] as readonly string[],

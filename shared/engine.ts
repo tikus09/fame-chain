@@ -90,6 +90,8 @@ export interface Player {
 	embargoed?: boolean;
 	/** 9.7: this player lost all their countries: extra Fame on their next turn. */
 	lostAll?: boolean;
+	/** 9.3: the army upgrades they own. */
+	upgrades?: UpgradeId[];
 }
 
 export type Card = { kind: 'category'; category: Category } | { kind: 'wildcard'; wildcard: WildcardId };
@@ -105,8 +107,12 @@ export type AnswerCategory = Category | 'any';
  * - revolt: Revolution, the player who played it claiming the freed country
  * - swap: Swap, the answer that makes the trade
  * - race: Open Season played on one screen: each player in turn
+ * - duel: an answer in a duel (7.4); the actor is whoever's go it is
  */
-export type AnswerPurpose = 'claim' | 'backup' | 'defend' | 'revolt' | 'swap' | 'race';
+export type AnswerPurpose = 'claim' | 'backup' | 'defend' | 'revolt' | 'swap' | 'race' | 'duel';
+
+/** Why an answer failed: rejected by the check, the time ran out, or the player gave up (duel). */
+export type FailReason = 'rejected' | 'time' | 'passed';
 
 /** Where the current turn is (2.1). */
 export type Step =
@@ -154,7 +160,9 @@ export type Step =
 	 * Revolution or Swap targets a country: a short pause (also when the owner has
 	 * no Shield, so it doesn't give away who does). The owner may play Shield (6.4).
 	 */
-	| { name: 'shield'; action: 'revolution' | 'swap'; by: string; owner: string; country: string; give?: string; deadline: number }
+	| { name: 'shield'; action: 'revolution' | 'swap' | 'attack'; by: string; owner: string; country: string; give?: string; deadline: number }
+	/** 9.3 Scouts: the attacker picks the duel's category from these (by the deadline, or the first is used). */
+	| { name: 'scout'; categories: Category[]; deadline: number }
 	/** Open Season online (6.4): everyone races to name a person from this country, any category. */
 	| { name: 'race'; country: string; deadline: number }
 	/** Passage or Buy-out (4.8): the boxed-in player's offer waits for the neighbour to accept or refuse. */
@@ -175,16 +183,50 @@ export interface TurnEffects {
 	extraTime?: boolean;
 	/** 4.8: Passage and Buy-out offers made this turn (at most CONFIG.maxOffersPerTurn). */
 	offers?: number;
+	/** 7 and 9.4: attacks started this turn (an attack replaces the claim; Blitzkrieg allows 2). */
+	attacks?: number;
 }
 
-export const NEW_TURN: TurnEffects = { played: null, anywhere: false, claimsLeft: 1, reRolled: false, extraTime: false, offers: 0 };
+export const NEW_TURN: TurnEffects = { played: null, anywhere: false, claimsLeft: 1, reRolled: false, extraTime: false, offers: 0, attacks: 0 };
 
 /** 4.8: Passage (cross a neighbour's countries) or Buy-out (buy one of their countries). */
 export type DealKind = 'passage' | 'buyout';
 
-/** 9.6: what the shop sells in Phase 7a. Army upgrades and defences (9.3, 9.5) come with attacks (Phase 7b). */
-export const SHOP_ITEMS = ['wildcard', 're-roll', 'extra-time'] as const;
+/** 9.3: army upgrades, each bought once and kept for the whole game. */
+export const UPGRADES = ['veterans', 'scouts', 'blitzkrieg', 'navy'] as const;
+export type UpgradeId = (typeof UPGRADES)[number];
+/** 9.3: these three are bought in this order; Navy any time. */
+export const UPGRADE_ORDER: readonly UpgradeId[] = ['veterans', 'scouts', 'blitzkrieg'];
+
+/** 9.5: defences on one country; level 1, 2, 3. */
+export const DEFENCES = ['wall', 'fort', 'castle'] as const;
+export type DefenceId = (typeof DEFENCES)[number];
+export const defenceLevel = (d: DefenceId): number => DEFENCES.indexOf(d) + 1;
+
+/** 9.3–9.6: what the shop sells. Defences go on one of your countries; Reinforcements only during an attack on you. */
+export const SHOP_ITEMS = ['wildcard', 're-roll', 'extra-time', ...UPGRADES, ...DEFENCES, 'reinforcements'] as const;
 export type ShopItemId = (typeof SHOP_ITEMS)[number];
+
+/** How an attack was started: Fame (9.4), the Attack or Navy wildcard, or 9.7's free attack. */
+export type AttackVia = 'fame' | 'attack' | 'navy' | 'free';
+
+/** The attack in progress (7.4, 9.5): from the Shield pause to the end of the duel. */
+export interface Attack {
+	attacker: string;
+	defender: string;
+	country: string;
+	via: AttackVia;
+	/** Fame the attacker paid. */
+	cost: number;
+	/** The duel's category, once drawn. */
+	category?: Category;
+	/** The defender's skips left (9.5: the defence level, plus Reinforcements). */
+	skips: number;
+	/** Reinforcements bought for this duel (once per duel). */
+	reinforced?: boolean;
+	/** The duel so far, in order: a name, or a skip. */
+	names: { player: string; person?: string; skipped?: boolean }[];
+}
 
 /** 4.8 Passage: `player` may cross `through`'s countries for `turnsLeft` more of their own turns (this one included). */
 export interface Passage {
@@ -199,7 +241,32 @@ export type GameEvent =
 	/** A wildcard was played: shown to everyone (2.6), with what it targets. */
 	| { type: 'played'; player: string; wildcard: WildcardId; at: number; country?: string; give?: string; category?: Category; target?: string }
 	/** Shield cancelled a Revolution or Swap on this country. */
-	| { type: 'shielded'; player: string; country: string; action: 'revolution' | 'swap'; at: number }
+	| { type: 'shielded'; player: string; country: string; action: 'revolution' | 'swap' | 'attack'; at: number }
+	/** 7.3: an attack starts (Fame, the Attack or Navy wildcard, or 9.7's free attack). */
+	| { type: 'attack'; player: string; defender: string; country: string; via: AttackVia; cost: number; at: number }
+	/** 7.4: the duel's category (Scouts: the one the attacker picked). */
+	| { type: 'duel-category'; player: string; country: string; category: Category; scouted?: boolean; at: number }
+	/** 7.4: an accepted answer in the duel. */
+	| { type: 'duel-named'; player: string; country: string; person: string; at: number }
+	/** 9.5: the defender used a skip instead of losing. */
+	| { type: 'duel-skip'; player: string; country: string; reason: FailReason; person?: string; at: number }
+	/** 7.5: how the attack ended. `player` is the attacker. */
+	| {
+			type: 'attack-result';
+			player: string;
+			defender: string;
+			country: string;
+			winner: string;
+			/** Who couldn't answer (and why). */
+			loser: string;
+			reason: FailReason;
+			person?: string;
+			/** Defender won: the Fame the attacker paid them. */
+			reparations?: number;
+			/** Attacker won: the defence level left on the country. */
+			defences?: number;
+			at: number;
+	  }
 	/** Revolution: the owner named someone in time and keeps the country. */
 	| { type: 'defended'; player: string; country: string; person: string; at: number }
 	/** Revolution: the owner couldn't keep it; the country is free now. */
@@ -217,12 +284,12 @@ export type GameEvent =
 	| { type: 'passed'; player: string; at: number }
 	| { type: 'picked'; player: string; country: string; at: number }
 	| { type: 'claimed'; player: string; country: string; person: string; category: AnswerCategory; at: number }
-	| { type: 'failed'; player: string; country: string; reason: 'rejected' | 'time'; person?: string; at: number }
+	| { type: 'failed'; player: string; country: string; reason: FailReason; person?: string; at: number }
 	| { type: 'time-up'; at: number }
 	/** 9.2: Fame collected at the start of a turn (0 when embargoed). */
 	| { type: 'fame'; player: string; amount: number; embargoed?: boolean; at: number }
 	/** 9.6: bought in the shop. A bought wildcard is secret (2.6): only its owner sees which. */
-	| { type: 'bought'; player: string; item: ShopItemId; cost: number; wildcard?: WildcardId; category?: Category; at: number }
+	| { type: 'bought'; player: string; item: ShopItemId; cost: number; wildcard?: WildcardId; category?: Category; country?: string; at: number }
 	/** 4.8: a Passage or Buy-out offer to a neighbour. */
 	| { type: 'offered'; kind: DealKind; player: string; to: string; fame: number; country?: string; at: number }
 	/** 4.8: the neighbour's answer (no answer in time counts as a refusal). */
@@ -264,6 +331,10 @@ export interface GameState {
 	fortresses: Record<string, { owner: string; roundsLeft: number }>;
 	/** 4.8: active Passages (Slow-paced and Infinite). */
 	passages?: Passage[];
+	/** 9.5: defences, country → level (1 Wall, 2 Fort, 3 Castle). They belong to the country, whoever owns it. */
+	defences?: Record<string, number>;
+	/** 7: the attack in progress, or null. */
+	attack?: Attack | null;
 	/** Sabotage (6.4): the next turn of `target` uses this country and category. */
 	sabotage: { by: string; target: string; country: string; category: Category } | null;
 	/** Country code → owner's player id. Free countries aren't listed. */
@@ -340,6 +411,7 @@ export type ErrorCode =
 	| 'peace-period'
 	| 'cannot-buy'
 	| 'cannot-offer'
+	| 'cannot-attack'
 	| 'not-implemented';
 
 /** What every action returns: the new state, and an error if the action wasn't allowed. */
@@ -718,6 +790,8 @@ export function tick(state: GameState, ctx: Ctx): GameState {
 	if (next.step.name === 'race' && ctx.now >= next.step.deadline) {
 		next = endTurn({ ...next, log: [...next.log, { type: 'race-over', country: next.step.country, at: next.step.deadline }] }, ctx);
 	}
+	// Scouts: no category picked in time: the first one is used.
+	if (next.step.name === 'scout' && ctx.now >= next.step.deadline) next = startDuel(next, next.step.categories[0], true, { ...ctx, now: next.step.deadline });
 	// Passage or Buy-out: no answer in time counts as a refusal.
 	if (next.step.name === 'offer' && ctx.now >= next.step.deadline) next = settleOffer(next, false, next.step.deadline, true);
 	return next;
@@ -831,14 +905,20 @@ function setOwner(state: GameState, country: string, owner: string | null): Game
 		lostAll || owner
 			? state.players.map((p) => (p.id === lostAll ? { ...p, lostAll: true } : p.id === owner && p.lostAll ? { ...p, lostAll: false } : p))
 			: state.players;
-	return { ...state, owners, fortresses, players };
+	// 9.5 (owner's decision): defences belong to the country; a country that becomes free loses them.
+	let defences = state.defences;
+	if (!owner && defences?.[country]) {
+		const { [country]: __, ...rest } = defences;
+		defences = rest;
+	}
+	return { ...state, owners, fortresses, players, ...(defences !== state.defences ? { defences } : {}) };
 }
 
 /**
  * What happens with an answer, accepted or not (rejected, or time ran out),
  * depending on what it was for. Used by the check (resolveCheck) and the answer timer (tick).
  */
-function answerOutcome(state: GameState, accepted: boolean, ctx: Ctx, failReason: 'rejected' | 'time'): GameState {
+function answerOutcome(state: GameState, accepted: boolean, ctx: Ctx, failReason: FailReason): GameState {
 	const step = state.step;
 	if (step.name !== 'name' && step.name !== 'check') return state;
 	const purpose: AnswerPurpose = step.purpose ?? (step.actor ? 'backup' : 'claim');
@@ -912,6 +992,38 @@ function answerOutcome(state: GameState, accepted: boolean, ctx: Ctx, failReason
 			return endTurn({ ...state, log: [...state.log, { type: 'failed', player, country, reason: failReason, person, at }] }, ctx);
 		}
 
+		case 'duel': {
+			// 7.4: accepted → the other player's go. Failed → that player loses the duel,
+			// unless they're the defender with a skip left (9.5: used automatically).
+			const a = state.attack;
+			if (!a) return endTurn(state, ctx);
+			const other = player === a.attacker ? a.defender : a.attacker;
+			if (accepted) {
+				const named = remember(state);
+				return nextDuelGo(
+					{
+						...named,
+						attack: { ...a, names: [...a.names, { player, person: person ?? '' }] },
+						log: [...named.log, { type: 'duel-named', player, country, person: person ?? '', at: ctx.now }],
+					},
+					other,
+					ctx,
+				);
+			}
+			if (player === a.defender && a.skips > 0) {
+				return nextDuelGo(
+					{
+						...state,
+						attack: { ...a, skips: a.skips - 1, names: [...a.names, { player, skipped: true }] },
+						log: [...state.log, { type: 'duel-skip', player, country, reason: failReason, ...(person ? { person } : {}), at }],
+					},
+					a.attacker,
+					ctx,
+				);
+			}
+			return finishAttack(state, other, player, failReason, person, ctx);
+		}
+
 		case 'race': {
 			// Open Season on one screen: the first accepted answer wins; otherwise the next player tries.
 			if (accepted) return endTurn(claim(state), ctx);
@@ -926,10 +1038,19 @@ function answerOutcome(state: GameState, accepted: boolean, ctx: Ctx, failReason
 	}
 }
 
-/** The Shield pause is over: Revolution or Swap goes ahead. */
+/** The Shield pause is over: Revolution, Swap or the attack goes ahead. */
 function goAhead(state: GameState, ctx: Ctx): GameState {
 	const step = state.step;
 	if (step.name !== 'shield') return state;
+	if (step.action === 'attack') {
+		// 7.4: a category is drawn (never Friends & Family: owner's decision). Scouts: draw 2, pick one.
+		const a = state.attack;
+		if (!a) return endTurn(state, ctx);
+		if (hasUpgrade(state, a.attacker, 'scouts')) {
+			return { ...state, step: { name: 'scout', categories: duelCategories(CONFIG.scoutsCategories, ctx.rng), deadline: ctx.now + CONFIG.scoutsSeconds * 1000 } };
+		}
+		return startDuel(state, duelCategories(1, ctx.rng)[0], false, ctx);
+	}
 	if (step.action === 'revolution') {
 		// The owner has 15 seconds to name a new person from their country, any category.
 		return {
@@ -980,6 +1101,8 @@ function begin(state: GameState, playerId: string, step: Step['name'], ctx: Ctx)
 export function draw(state: GameState, playerId: string, ctx: Ctx): Outcome {
 	const start = begin(state, playerId, 'draw', ctx);
 	if (start.error) return start;
+	// 9.1: one action, claim or attack. After attacking (Blitzkrieg: may attack again) there's no claim.
+	if ((start.state.turnEffects.attacks ?? 0) > 0) return fail(start.state, 'wrong-step', 'You attacked this turn: attack again or end your turn.');
 	const taken = takeCard(start.state, ctx.rng);
 	const card = taken.card;
 	let next: GameState = { ...taken.state, log: [...taken.state.log, { type: 'drew', player: playerId, card, at: ctx.now }] };
@@ -1157,6 +1280,8 @@ export const PLAYABLE_WILDCARDS: readonly WildcardId[] = [
 	'shield',
 	'jackpot',
 	'embargo',
+	'attack',
+	'navy',
 ];
 
 /** 6.4: the wildcards that only exist in Slow-paced and Infinite (they need Fame). */
@@ -1168,9 +1293,10 @@ const START_OF_TURN: readonly WildcardId[] = PLAYABLE_WILDCARDS.filter((w) => w 
 type WildcardView = Pick<
 	GameState,
 	'step' | 'turnOrder' | 'turnIndex' | 'turnEffects' | 'owners' | 'settings' | 'direction' | 'fortresses'
-> & {
-	players: { id: string; hand: WildcardId[] | null; turnsTaken: number; embargoed?: boolean }[];
-};
+> &
+	Partial<Pick<GameState, 'defences'>> & {
+		players: { id: string; hand: WildcardId[] | null; turnsTaken: number; embargoed?: boolean; fame: number; upgrades?: UpgradeId[] }[];
+	};
 
 /** What a played card may target: the countries (and, for Swap, your country to give; for Sabotage, the categories; for Embargo, the players). */
 export interface WildcardTargets {
@@ -1210,6 +1336,10 @@ export function wildcardTargets(state: WildcardView, playerId: string, wildcard:
 				categories: CATEGORIES.filter((c) => c !== 'friends-family' || state.settings.friendsFamily),
 			};
 		}
+		case 'attack':
+		case 'navy':
+			// 7.2: Attack: a country next to yours (anywhere with the Navy upgrade); Navy: anywhere.
+			return { countries: attackTargets(state, playerId, map, wildcard) };
 		case 'embargo':
 			// Another player who isn't already under an Embargo.
 			return { players: state.players.filter((p) => p.id !== playerId && !p.embargoed).map((p) => p.id) };
@@ -1240,7 +1370,7 @@ export function canPlayWildcard(state: WildcardView, playerId: string, wildcard:
 	// Shield (Anytime): when one of your countries is revolted or swapped.
 	if (wildcard === 'shield') {
 		const step = state.step;
-		if (step.name !== 'shield' || now >= step.deadline) return 'Play Shield when one of your countries is revolted or swapped.';
+		if (step.name !== 'shield' || now >= step.deadline) return 'Play Shield when one of your countries is attacked, revolted or swapped.';
 		if (step.owner !== playerId) return 'Shield protects your own countries.';
 		return null;
 	}
@@ -1250,6 +1380,8 @@ export function canPlayWildcard(state: WildcardView, playerId: string, wildcard:
 	if (state.step.name !== 'draw') return 'Play it at the start of your turn, before you draw.';
 	if (state.turnEffects.played) return 'You’ve already played a wildcard this turn.';
 	if (!START_OF_TURN.includes(wildcard)) return 'This wildcard can’t be played now.';
+	// After an attack (Blitzkrieg), only another attack.
+	if ((state.turnEffects.attacks ?? 0) > 0 && wildcard !== 'attack' && wildcard !== 'navy') return 'You attacked this turn: only another attack now.';
 
 	const targets = wildcardTargets(state, playerId, wildcard, map);
 	switch (wildcard) {
@@ -1276,6 +1408,9 @@ export function canPlayWildcard(state: WildcardView, playerId: string, wildcard:
 			return null;
 		case 'embargo':
 			return targets.players?.length ? null : 'Every other player is already under an Embargo.';
+		case 'attack':
+		case 'navy':
+			return attackProblem(state, playerId, map, wildcard);
 		default:
 			return 'This wildcard can’t be played now.';
 	}
@@ -1301,6 +1436,9 @@ export function canPlayWildcard(state: WildcardView, playerId: string, wildcard:
  * - Shield: cancels a Revolution or Swap on your country during the Shield pause; the other card is used up.
  * - Jackpot (Slow-paced and Infinite): get 5 Fame. Then play normally.
  * - Embargo (Slow-paced and Infinite): pick another player; they get no Fame at their next collection. Then play normally.
+ * - Attack: duel for a country another player owns next to yours (anywhere with the Navy upgrade). Replaces your turn.
+ * - Navy: duel for a country another player owns, anywhere. Replaces your turn.
+ * - Shield also cancels an attack on your country (during the same Shield pause).
  */
 export function playWildcard(state: GameState, playerId: string, wildcard: WildcardId, ctx: Ctx, choices: WildcardChoices = {}): Outcome {
 	const next = tick(state, ctx);
@@ -1358,7 +1496,7 @@ export function playWildcard(state: GameState, playerId: string, wildcard: Wildc
 			if (played.step.name !== 'shield') return fail(next, 'cannot-play', 'Too late.');
 			const { country, action } = played.step;
 			// Cancelled: nothing happens, and the turn of the player who played Revolution/Swap ends.
-			const shielded = { ...played, log: [...played.log, { type: 'shielded' as const, player: playerId, country, action, at: ctx.now }] };
+			const shielded = { ...played, attack: null, log: [...played.log, { type: 'shielded' as const, player: playerId, country, action, at: ctx.now }] };
 			return { state: endTurn(shielded, ctx) };
 		}
 		case 'knowitall':
@@ -1428,6 +1566,12 @@ export function playWildcard(state: GameState, playerId: string, wildcard: Wildc
 			return {
 				state: { ...played, turnEffects: effects({}), players: played.players.map((p) => (p.id === target ? { ...p, embargoed: true } : p)) },
 			};
+		case 'attack':
+		case 'navy': {
+			// Replaces your turn: a free attack (a Castle still costs 3 Fame extra).
+			const launched = launchAttack({ ...played, turnEffects: effects({}) }, playerId, choices.country!, wildcard, ctx);
+			return launched.error ? fail(next, 'cannot-play', launched.error.message) : launched;
+		}
 		case 'spy': {
 			// The next cards are decided now (hidden from everyone else) and shown to the spy.
 			let s = played;
@@ -1510,33 +1654,239 @@ export function resolveRace(state: GameState, playerId: string, person: string, 
 // Stubs for later phases. They exist so the types are settled; they refuse for now.
 // ---------------------------------------------------------------------------
 
-/** 7 and 9.4: attack another player's country (Phase 7). Refused during the peace period (7.1). */
-export function attack(state: GameState, playerId: string, target: string, ctx: Ctx): Outcome {
+// ---------------------------------------------------------------------------
+// Attacks and duels (section 7, 9.3–9.5, 9.7). Phase 7b. Owner decisions:
+//   - A duel never uses Friends & Family: it's drawn again.
+//   - The defender's skips (Wall/Fort/Castle, Reinforcements) are used automatically
+//     when their answer is rejected, they run out of time or they give up.
+//   - Reinforcements: 2 Fame, bought by the defender during the duel, once per duel.
+//   - Shield cancels an attack; the Fame (or the card) is spent and the turn ends.
+//   - Castle: attacking it always costs 3 Fame extra, also with the Attack or Navy wildcard.
+//   - Defences belong to the country: Swap and Buy-out keep them, Revolution removes
+//     them (the country is free), a conquest drops them one level.
+//   - Blitzkrieg: up to 2 attacks are the turn's action (no claim after attacking).
+//   - Veterans: +5 s on the attacker's own answers in duels they start.
+// ---------------------------------------------------------------------------
+
+/** Does this player own this army upgrade (9.3)? */
+export function hasUpgrade(state: { players: Pick<Player, 'id' | 'upgrades'>[] }, playerId: string, upgrade: UpgradeId): boolean {
+	return !!state.players.find((p) => p.id === playerId)?.upgrades?.includes(upgrade);
+}
+
+/** `count` different categories for a duel, never Friends & Family (owner's decision). */
+function duelCategories(count: number, rng: () => number): Category[] {
+	const pool: Category[] = CATEGORIES.filter((c) => c !== 'friends-family');
+	const out: Category[] = [];
+	while (out.length < count && pool.length > 0) out.push(pool.splice(Math.min(pool.length - 1, Math.floor(rng() * pool.length)), 1)[0]);
+	return out;
+}
+
+type AttackView = Pick<GameState, 'step' | 'turnOrder' | 'turnIndex' | 'turnEffects' | 'settings' | 'owners' | 'fortresses'> &
+	Partial<Pick<GameState, 'defences'>> & { players: Pick<Player, 'id' | 'fame' | 'turnsTaken' | 'upgrades'>[] };
+
+/** 9.7: you own nothing and no country is free: one free attack on any country with no defences. */
+export function freeAttackAllowed(state: Pick<GameState, 'owners'>, playerId: string, map: MapData): boolean {
+	return countriesOf(state, playerId).length === 0 && map.codes.every((c) => c in state.owners);
+}
+
+/**
+ * The countries `playerId` may attack (7.2): another player's country that borders one of
+ * yours (land or sea route), not protected by a Fortress. Anywhere with the Navy wildcard
+ * or the Navy upgrade. 9.7's free attack: any country with no defences.
+ */
+export function attackTargets(state: AttackView, playerId: string, map: MapData, via: AttackVia = 'fame'): string[] {
+	const theirs = Object.keys(state.owners).filter((c) => state.owners[c] !== playerId && !state.fortresses[c]);
+	if (via === 'free') return theirs.filter((c) => !state.defences?.[c]);
+	if (via === 'navy' || hasUpgrade(state, playerId, 'navy')) return theirs;
+	const mine = new Set(countriesOf(state, playerId));
+	return theirs.filter((c) => (map.neighbours[c] ?? []).some((n) => mine.has(n)));
+}
+
+/** What attacking this country costs in Fame: 3 with Fame (free with a wildcard or 9.7), plus 3 for a Castle. */
+export function attackCost(state: Partial<Pick<GameState, 'defences'>>, country: string, via: AttackVia): number {
+	const base = via === 'fame' ? CONFIG.attackCostFame : 0;
+	return base + ((state.defences?.[country] ?? 0) >= defenceLevel('castle') ? CONFIG.castleAttackExtra : 0);
+}
+
+/** How many attacks this player may make per turn (Blitzkrieg: 2). */
+export const attacksAllowed = (state: { players: Pick<Player, 'id' | 'upgrades'>[] }, playerId: string): number =>
+	hasUpgrade(state, playerId, 'blitzkrieg') ? CONFIG.blitzkriegAttacksPerTurn : CONFIG.attacksPerTurn;
+
+/**
+ * Can `playerId` start an attack now (7.1–7.3, 9.4)? Null if yes. At the start of your
+ * turn instead of claiming (after a "then play normally" wildcard is fine), after the peace period.
+ */
+export function attackProblem(state: AttackView, playerId: string, map: MapData, via: AttackVia = 'fame'): string | null {
+	if (state.step.name === 'over') return 'The game is over.';
+	if (via !== 'attack' && via !== 'navy' && !fameOn(state.settings)) return 'Attacks with Fame are only in Slow-paced and Infinite.';
+	if (currentPlayerId(state) !== playerId) return 'Attack on your own turn.';
+	if (state.step.name !== 'draw') return 'Attack at the start of your turn, instead of drawing.';
+	if (!peaceIsOver(state)) return `Not during the peace period: every player needs ${CONFIG.peaceTurnsPerPlayer} turns first.`;
+	const played = state.turnEffects.played;
+	if (played === 'passport' || played === 'double-trouble') return 'You played a card to claim this turn: claim instead.';
+	if ((state.turnEffects.attacks ?? 0) >= attacksAllowed(state, playerId)) {
+		return hasUpgrade(state, playerId, 'blitzkrieg') ? 'You’ve made both your attacks this turn.' : 'You’ve already attacked this turn (Blitzkrieg allows a second attack).';
+	}
+	if (via === 'free' && !freeAttackAllowed(state, playerId, map)) return 'The free attack is for when you have no countries and none are free.';
+	const targets = attackTargets(state, playerId, map, via);
+	if (targets.length === 0) return via === 'free' ? 'Every country has defences.' : 'No other player has a country next to yours you can attack (Fortress protects some).';
+	const fame = state.players.find((p) => p.id === playerId)?.fame ?? 0;
+	const cheapest = Math.min(...targets.map((c) => attackCost(state, c, via)));
+	if (fame < cheapest) return `An attack costs ${cheapest} Fame (you have ${fame}).`;
+	return null;
+}
+
+/** Starts the attack: pays, then the Shield pause (6.4), then the duel. `card`: played as a wildcard. */
+function launchAttack(state: GameState, playerId: string, country: string, via: AttackVia, ctx: Ctx): Outcome {
+	const problem = attackProblem(state, playerId, ctx.map, via);
+	if (problem) return fail(state, problem.includes('peace period') ? 'peace-period' : 'cannot-attack', problem);
+	if (!attackTargets(state, playerId, ctx.map, via).includes(country)) {
+		return fail(state, 'cannot-attack', 'Pick a country another player owns next to yours (glowing on the map).');
+	}
+	const cost = attackCost(state, country, via);
+	const fame = getPlayer(state, playerId).fame;
+	if (fame < cost) return fail(state, 'cannot-attack', `Attacking ${country} costs ${cost} Fame (you have ${fame}).`);
+	const defender = state.owners[country];
+	return {
+		state: {
+			...state,
+			players: state.players.map((p) => (p.id === playerId ? { ...p, fame: p.fame - cost } : p)),
+			turnEffects: { ...state.turnEffects, claimsLeft: 0, attacks: (state.turnEffects.attacks ?? 0) + 1 },
+			attack: { attacker: playerId, defender, country, via, cost, skips: state.defences?.[country] ?? 0, names: [] },
+			step: { name: 'shield', action: 'attack', by: playerId, owner: defender, country, deadline: ctx.now + CONFIG.shieldSeconds * 1000 },
+			log: [...state.log, { type: 'attack', player: playerId, defender, country, via, cost, at: ctx.now }],
+		},
+	};
+}
+
+/** 7.3, 9.4, 9.7: attack another player's country with Fame (or 9.7's free attack). The wildcards go through playWildcard. */
+export function attack(state: GameState, playerId: string, country: string, ctx: Ctx, via: 'fame' | 'free' = 'fame'): Outcome {
+	const next = tick(state, ctx);
+	if (next.step.name === 'over') return fail(next, 'game-over', 'The game is over.');
+	return launchAttack(next, playerId, country, via, ctx);
+}
+
+/** Seconds for this player's answer in the duel: 15, +5 for the attacker with Veterans. */
+export function duelSecondsFor(state: Pick<GameState, 'attack'> & { players: Pick<Player, 'id' | 'upgrades'>[] }, playerId: string): number {
+	const a = state.attack;
+	return CONFIG.duelSeconds + (a && a.attacker === playerId && hasUpgrade(state, playerId, 'veterans') ? CONFIG.veteransSeconds : 0);
+}
+
+/** 7.4 step 1–2: the category is set; the attacker answers first. */
+function startDuel(state: GameState, category: Category, scouted: boolean, ctx: Ctx): GameState {
+	const a = state.attack;
+	if (!a) return endTurn(state, ctx);
+	const next: GameState = {
+		...state,
+		attack: { ...a, category },
+		log: [...state.log, { type: 'duel-category', player: a.attacker, country: a.country, category, ...(scouted ? { scouted: true } : {}), at: ctx.now }],
+	};
+	return nextDuelGo(next, a.attacker, ctx);
+}
+
+/** The next go in the duel. */
+function nextDuelGo(state: GameState, actor: string, ctx: Ctx): GameState {
+	const a = state.attack!;
+	return {
+		...state,
+		step: { name: 'name', category: a.category ?? 'athletes', country: a.country, deadline: ctx.now + duelSecondsFor(state, actor) * 1000, actor, purpose: 'duel' },
+	};
+}
+
+/**
+ * 7.5: the duel is over. Attacker wins: the country is theirs with its defences one level
+ * lower (9.5). Defender wins: they keep it and take reparations. The winner's +2 Fame comes
+ * at the start of their next turn (9.2). Then the attacker may attack again (Blitzkrieg) or the turn ends.
+ */
+function finishAttack(state: GameState, winner: string, loser: string, reason: FailReason, person: string | undefined, ctx: Ctx): GameState {
+	const a = state.attack!;
+	let next: GameState = { ...state, attack: null };
+	const result = { type: 'attack-result' as const, player: a.attacker, defender: a.defender, country: a.country, winner, loser, reason, ...(person ? { person } : {}), at: ctx.now };
+	if (winner === a.attacker) {
+		const level = Math.max(0, (state.defences?.[a.country] ?? 0) - 1);
+		next = setOwner(next, a.country, a.attacker);
+		const { [a.country]: _, ...others } = next.defences ?? {};
+		next = {
+			...next,
+			defences: level > 0 ? { ...others, [a.country]: level } : others,
+			players: next.players.map((p) => (p.id === a.attacker ? { ...p, attacksWon: (p.attacksWon ?? 0) + 1 } : p)),
+			log: [...next.log, { ...result, defences: level }],
+		};
+	} else {
+		const reparations = fameOn(state.settings) ? Math.min(CONFIG.reparationsFame, getPlayer(state, a.attacker).fame) : 0;
+		next = {
+			...next,
+			players: next.players.map((p) =>
+				p.id === a.attacker
+					? { ...p, fame: p.fame - reparations }
+					: p.id === a.defender
+						? { ...p, fame: p.fame + reparations, defencesWon: (p.defencesWon ?? 0) + 1 }
+						: p,
+			),
+			log: [...next.log, { ...result, reparations }],
+		};
+	}
+	// Blitzkrieg: a second attack is allowed; otherwise the turn ends.
+	const again: GameState = { ...next, step: { name: 'draw' } };
+	if ((next.turnEffects.attacks ?? 0) < attacksAllowed(next, a.attacker) && attackProblem(again, a.attacker, ctx.map) === null) {
+		return again;
+	}
+	return endTurn(next, ctx);
+}
+
+/** 9.3 Scouts: the attacker picks the duel's category from the ones drawn. */
+export function chooseScoutCategory(state: GameState, playerId: string, category: Category, ctx: Ctx): Outcome {
+	const next = tick(state, ctx);
+	if (next.step.name !== 'scout') return fail(next, 'wrong-step', 'There’s no category to pick now.');
+	if (next.attack?.attacker !== playerId) return fail(next, 'not-your-turn', 'The attacker picks the category.');
+	if (!next.step.categories.includes(category)) return fail(next, 'wrong-step', 'Pick one of the categories drawn.');
+	return { state: startDuel(next, category, true, ctx) };
+}
+
+/** Duel: give up this go (counts as a failed answer: the defender uses a skip if they have one). */
+export function giveUp(state: GameState, playerId: string, ctx: Ctx): Outcome {
+	const next = tick(state, ctx);
+	if (next.step.name !== 'name' || next.step.purpose !== 'duel') return fail(next, 'wrong-step', 'You can only give up a go in a duel.');
+	if (next.step.actor !== playerId) return fail(next, 'not-your-turn', 'It isn’t your go.');
+	return { state: answerOutcome(next, false, ctx, 'passed') };
+}
+
+/** After attacking (Blitzkrieg: when not making the second attack), end your turn. */
+export function endTurnAfterAttack(state: GameState, playerId: string, ctx: Ctx): Outcome {
 	const start = begin(state, playerId, 'draw', ctx);
 	if (start.error) return start;
-	if (!peaceIsOver(start.state)) {
-		return fail(start.state, 'peace-period', `No attacks until every player has had ${CONFIG.peaceTurnsPerPlayer} turns.`);
-	}
-	void target;
-	return fail(start.state, 'not-implemented', 'Attacks come in a later phase.');
+	if ((start.state.turnEffects.attacks ?? 0) === 0) return fail(start.state, 'wrong-step', 'Draw a card or attack first.');
+	return { state: endTurn(start.state, ctx) };
 }
 
 // ---------------------------------------------------------------------------
 // The shop (9.6) and deals with neighbours (4.8): Slow-paced and Infinite
 // ---------------------------------------------------------------------------
 
-type ShopView = Pick<GameState, 'step' | 'turnOrder' | 'turnIndex' | 'turnEffects' | 'settings'> & {
-	players: Pick<Player, 'id' | 'fame'>[];
-};
+type ShopView = Pick<GameState, 'step' | 'turnOrder' | 'turnIndex' | 'turnEffects' | 'settings'> &
+	Partial<Pick<GameState, 'owners' | 'defences' | 'attack'>> & {
+		players: Pick<Player, 'id' | 'fame' | 'upgrades'>[];
+	};
 
-/** The price of a shop item in Fame (9.6). */
-export const shopPrice = (item: ShopItemId): number => CONFIG.shopPrices[item];
+/** The price of a shop item in Fame (9.3, 9.5, 9.6). Defences: the price of that level. */
+export function shopPrice(item: ShopItemId): number {
+	if ((UPGRADES as readonly string[]).includes(item)) return CONFIG.upgradePrices[item as UpgradeId];
+	if ((DEFENCES as readonly string[]).includes(item)) return CONFIG.defencePrices[item as DefenceId];
+	if (item === 'reinforcements') return CONFIG.reinforcementsFame;
+	return CONFIG.shopPrices[item as keyof typeof CONFIG.shopPrices];
+}
+
+/** 9.5: the countries of yours this defence can be built on now (the level below it is there). */
+export function defenceTargets(state: Pick<GameState, 'owners'> & Partial<Pick<GameState, 'defences'>>, playerId: string, defence: DefenceId): string[] {
+	const below = defenceLevel(defence) - 1;
+	return countriesOf(state, playerId).filter((c) => (state.defences?.[c] ?? 0) === below);
+}
 
 /** The answer being given is the turn player's own (their claim, Revolution's claim, Swap): Extra time can go on it. */
 function ownAnswer(state: Pick<GameState, 'step' | 'turnOrder' | 'turnIndex'>): boolean {
 	const step = state.step;
 	if (step.name !== 'name') return false;
-	return (step.actor ?? currentPlayerId(state)) === currentPlayerId(state) && step.purpose !== 'race' && step.purpose !== 'defend';
+	return (step.actor ?? currentPlayerId(state)) === currentPlayerId(state) && step.purpose !== 'race' && step.purpose !== 'defend' && step.purpose !== 'duel';
 }
 
 /**
@@ -1545,12 +1895,40 @@ function ownAnswer(state: Pick<GameState, 'step' | 'turnOrder' | 'turnIndex'>): 
  * - Re-roll: once per turn, after drawing a category and before picking a country; always a different category.
  * - Extra time: once per answer, any time before or while you name someone (9.1: the shop comes before drawing).
  */
-export function shopProblem(state: ShopView, playerId: string, item: ShopItemId): string | null {
+export function shopProblem(state: ShopView, playerId: string, item: ShopItemId, country?: string): string | null {
 	if (!fameOn(state.settings)) return 'The shop is only in Slow-paced and Infinite.';
 	if (state.step.name === 'over') return 'The game is over.';
 	if (!SHOP_ITEMS.includes(item)) return 'That isn’t in the shop.';
+	const fame = state.players.find((p) => p.id === playerId)?.fame ?? 0;
+	const afford = () => (fame < shopPrice(item) ? `You need ${shopPrice(item)} Fame (you have ${fame}).` : null);
+	// 9.5 Reinforcements: bought by the defender during the duel for their country, once per duel.
+	if (item === 'reinforcements') {
+		const a = state.attack;
+		const inDuel = !!a && (state.step.name === 'scout' || ((state.step.name === 'name' || state.step.name === 'check') && state.step.purpose === 'duel'));
+		if (!a || !inDuel || a.defender !== playerId) return 'Reinforcements are bought during a duel for your country.';
+		if (a.reinforced) return 'You’ve already sent Reinforcements in this duel.';
+		return afford();
+	}
 	if (currentPlayerId(state) !== playerId) return 'You can shop on your own turn.';
 	const step = state.step.name;
+	const attacked = (state.turnEffects.attacks ?? 0) > 0;
+	if ((UPGRADES as readonly string[]).includes(item)) {
+		// 9.3: bought once, kept for the game; Veterans → Scouts → Blitzkrieg in order, Navy any time.
+		if (step !== 'draw') return 'Buy upgrades at the start of your turn.';
+		const owned = state.players.find((p) => p.id === playerId)?.upgrades ?? [];
+		if (owned.includes(item as UpgradeId)) return 'You already have it.';
+		const i = UPGRADE_ORDER.indexOf(item as UpgradeId);
+		if (i > 0 && !owned.includes(UPGRADE_ORDER[i - 1])) return `Buy ${UPGRADE_ORDER[i - 1][0].toUpperCase()}${UPGRADE_ORDER[i - 1].slice(1)} first.`;
+		return afford();
+	}
+	if ((DEFENCES as readonly string[]).includes(item)) {
+		if (step !== 'draw') return 'Build defences at the start of your turn.';
+		const targets = defenceTargets({ owners: state.owners ?? {}, defences: state.defences }, playerId, item as DefenceId);
+		const below = DEFENCES[defenceLevel(item as DefenceId) - 2];
+		if (targets.length === 0) return below ? `Build it on a country of yours with a ${below[0].toUpperCase()}${below.slice(1)}.` : 'You have no country without defences.';
+		if (country !== undefined && !targets.includes(country)) return below ? `That country needs a ${below[0].toUpperCase()}${below.slice(1)} first.` : 'Pick a country of yours without defences.';
+		return afford();
+	}
 	switch (item) {
 		case 'wildcard':
 			if (step !== 'draw') return 'Buy a wildcard before you draw.';
@@ -1560,13 +1938,11 @@ export function shopProblem(state: ShopView, playerId: string, item: ShopItemId)
 			if (state.turnEffects.reRolled) return 'You’ve already re-rolled this turn.';
 			break;
 		case 'extra-time':
-			if (step !== 'draw' && step !== 'pick' && !ownAnswer(state)) return 'Buy extra time before you draw, before you pick a country, or while you name someone.';
+			if (attacked || (step !== 'draw' && step !== 'pick' && !ownAnswer(state))) return 'Buy extra time before you draw, before you pick a country, or while you name someone.';
 			if (state.turnEffects.extraTime) return 'You already have extra time for this answer.';
 			break;
 	}
-	const fame = state.players.find((p) => p.id === playerId)?.fame ?? 0;
-	if (fame < shopPrice(item)) return `You need ${shopPrice(item)} Fame (you have ${fame}).`;
-	return null;
+	return afford();
 }
 
 /**
@@ -1580,10 +1956,11 @@ export function rerollCategory(settings: Pick<Settings, 'friendsFamily'>, curren
 }
 
 /** 9.6: buy something in the shop with Fame. The server checks it; everyone sees it in the turn feed. */
-export function buy(state: GameState, playerId: string, item: ShopItemId, ctx: Ctx): Outcome {
+export function buy(state: GameState, playerId: string, item: ShopItemId, ctx: Ctx, country?: string): Outcome {
 	const next = tick(state, ctx);
-	const problem = shopProblem(next, playerId, item);
+	const problem = shopProblem(next, playerId, item, country);
 	if (problem) return fail(next, 'cannot-buy', problem);
+	if ((DEFENCES as readonly string[]).includes(item) && !country) return fail(next, 'cannot-buy', 'Pick one of your countries for it.');
 	const cost = shopPrice(item);
 	let players = next.players.map((p) => (p.id === playerId ? { ...p, fame: p.fame - cost } : p));
 	const bought = { type: 'bought' as const, player: playerId, item, cost, at: ctx.now };
@@ -1617,6 +1994,22 @@ export function buy(state: GameState, playerId: string, item: ShopItemId, ctx: C
 			// Before picking, it's added when the answer timer starts (pick).
 			return { state: { ...next, players, step, turnEffects: { ...next.turnEffects, extraTime: true }, log: [...next.log, bought] } };
 		}
+		case 'veterans':
+		case 'scouts':
+		case 'blitzkrieg':
+		case 'navy':
+			players = players.map((p) => (p.id === playerId ? { ...p, upgrades: [...(p.upgrades ?? []), item] } : p));
+			return { state: { ...next, players, log: [...next.log, bought] } };
+		case 'wall':
+		case 'fort':
+		case 'castle':
+			return {
+				state: { ...next, players, defences: { ...next.defences, [country!]: defenceLevel(item) }, log: [...next.log, { ...bought, country }] },
+			};
+		case 'reinforcements': {
+			const a = next.attack!;
+			return { state: { ...next, players, attack: { ...a, skips: a.skips + 1, reinforced: true }, log: [...next.log, { ...bought, country: a.country }] } };
+		}
 	}
 }
 
@@ -1640,6 +2033,7 @@ export function offerProblem(state: OfferView, playerId: string, map: MapData): 
 	if (state.step.name === 'over') return 'The game is over.';
 	if (currentPlayerId(state) !== playerId) return 'Make offers on your own turn.';
 	if (state.step.name !== 'draw') return 'Make offers before you draw.';
+	if ((state.turnEffects.attacks ?? 0) > 0) return 'You attacked this turn.';
 	if (!isBoxedIn(state, playerId, map)) return 'Passage and Buy-out are for when you’re boxed in.';
 	if ((state.turnEffects.offers ?? 0) >= CONFIG.maxOffersPerTurn) return `You’ve made ${CONFIG.maxOffersPerTurn} offers this turn: that’s the limit.`;
 	if ((state.players.find((p) => p.id === playerId)?.fame ?? 0) < 1) return 'You have no Fame to offer.';

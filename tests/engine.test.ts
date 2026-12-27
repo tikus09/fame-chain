@@ -637,8 +637,8 @@ describe('7.1 peace period', () => {
 		expect(peaceIsOver(s)).toBe(false);
 		s = wildcardTurn(s);
 		expect(peaceIsOver(s)).toBe(true);
-		// After the peace period, attacks exist but come in Phase 7
-		expect(attack(s, currentPlayerId(s), 'A', ctx()).error?.code).toBe('not-implemented');
+		// After the peace period, an attack needs a country next to yours (none here: nobody owns anything)
+		expect(attack(s, currentPlayerId(s), 'A', ctx()).error?.code).toBe('cannot-attack');
 	});
 
 	it('every kind of turn counts: claims, failures, wildcards and boxed-in turns', () => {
@@ -661,10 +661,10 @@ describe('stubs for later phases', () => {
 	it('wildcards from later phases can’t be played yet', () => {
 		let s = newGame();
 		const anna = currentPlayerId(s);
-		s = wildcardTurn(s, 'attack');
+		s = wildcardTurn(s, 'alliance');
 		s = wildcardTurn(s);
-		expect(playWildcard(s, anna, 'attack', ctx()).error?.code).toBe('not-implemented');
-		expect(playWildcard(s, anna, 'navy', ctx()).error?.message).toMatch(/don’t have/);
+		expect(playWildcard(s, anna, 'alliance', ctx()).error?.code).toBe('not-implemented');
+		expect(playWildcard(s, anna, 'betrayal', ctx()).error?.message).toMatch(/don’t have/);
 	});
 
 	it('alliances answer "not yet" (Phase 7c); everyone starts with no Fame', () => {

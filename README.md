@@ -47,7 +47,7 @@ Try it at `/board`. The zoom and pan maths is in `src/lib/board.ts`.
 - `shared/config.ts`: every tunable number (card odds, timers, peace period, colours, the 18 wildcards).
 - `shared/engine.ts`: the Slow-paced rules as pure functions. Each action (`draw`, `pick`, `submitName`,
   `resolveCheck`) takes the state and returns a new one, with randomness and the time passed in, so the
-  server can run the same code later. Attacks and alliances are typed stubs for now.
+  server can run the same code later. Alliances are a typed stub for now.
 - `tests/engine.test.ts`: a test for every rule, named after the rulebook section.
 - `/play`: a hot-seat game for 2–5 players on one screen. Accept / Reject buttons stand in for the
   Wikipedia check until Phase 5. The game is saved in the browser, so a refresh doesn't lose it.
@@ -99,7 +99,7 @@ The rules are in `shared/engine.ts` (`canPlayWildcard`, `wildcardTargets`, `play
 claim there's a short Back-Up pause for everyone (`CONFIG.backUpSeconds`), and whenever Revolution or Swap
 targets a country there's a short Shield pause (`CONFIG.shieldSeconds`). Online, Open Season is a race:
 everyone searches at once and the first accepted answer wins. Jackpot and Embargo came with Phase 7a;
-Attack and Navy come with attacks (7b), Alliance and Betrayal with alliances (7c).
+Attack and Navy came with attacks (7b); Alliance and Betrayal come with alliances (7c).
 
 **Test mode** (host setting in the lobby, and in the `/play` setup): every player starts with one of each
 playable wildcard and `CONFIG.testModeFame` Fame, there's no peace period, and the table shows a TEST MODE badge.
@@ -111,7 +111,20 @@ next turn's income). The **Shop** on your turn sells a Wildcard, a Re-roll (alwa
 boxed in, a **Boxed in** panel offers each blocking neighbour a **Passage** or a **Buy-out** (4.8); they accept or
 refuse. Prices and limits are in `CONFIG` (`shopPrices`, `fameIncome`, `passageTurns`, `offerSeconds`,
 `maxOffersPerTurn`). The rules are `fameIncome`, `buy`, `makeOffer` and `respondOffer` in `shared/engine.ts`,
-tested in `tests/fame.test.ts`. Army upgrades, Navy and defences come with attacks (Phase 7b).
+tested in `tests/fame.test.ts`.
+
+## Attacks and duels (Phase 7b, Slow-paced)
+At the start of your turn you can attack instead of claiming (rulebook 7 and 9.4): ⚔️ **Attack** costs 3 Fame
+(a Castle 3 more), or play the Attack or Navy wildcard. Every attack starts with the 6 s Shield pause; Fortress
+countries can't be attacked. The duel (7.4) alternates answers, 15 s each, in one category (never Friends &
+Family); the first wrong answer, timeout or "Give up" loses. The defender's skips (Wall/Fort/Castle, plus
+Reinforcements bought during the duel) are used automatically. The winner gets the country (defences one level
+lower) or reparations (7.5), and +2 Fame on their next turn. The shop sells the army upgrades (Veterans,
+Scouts, Blitzkrieg in order; Navy any time) and the defences. Everyone sees the attack on the map (the
+country in red, the attacker's countries next to it dashed), a duel panel, and a feed line with the result.
+The rules are `attack`, `attackTargets`, `chooseScoutCategory`, `giveUp` and `endTurnAfterAttack` in
+`shared/engine.ts`, tested in `tests/attacks.test.ts`. Online, a duel answer the check can't decide is voted
+on by players outside the duel only (with none, it counts). Blitz (7.6) comes later.
 
 ## Accounts
 Email + password, written by hand (no auth library):

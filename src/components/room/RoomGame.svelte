@@ -99,6 +99,8 @@
 		if (!r || game.step.name === 'check') return null;
 		const lastTurn = game.log.findLastIndex((e) => e.type === 'turn');
 		const before = game.log[lastTurn - 1];
+		// A duel in progress: how the last answer was checked.
+		if (game.attack && game.attack.country === r.country && game.attack.names.length > 0) return r;
 		if (!before || (before.type !== 'claimed' && before.type !== 'failed') || before.country !== r.country) return null;
 		return r;
 	});
@@ -130,7 +132,11 @@
 		send({ t: 'play', wildcard, country: choices?.country, give: choices?.give, category: choices?.category, player: choices?.player })}
 	onarrange={(order) => send({ t: 'arrange', order })}
 	oncategory={(category) => send({ t: 'category', category })}
-	onbuy={(item) => send({ t: 'buy', item })}
+	onbuy={(_, item, country) => send({ t: 'buy', item, ...(country ? { country } : {}) })}
+	onattack={(country, free) => send({ t: 'attack', country, ...(free ? { free: true } : {}) })}
+	onscout={(category) => send({ t: 'scout', category })}
+	ongiveup={() => send({ t: 'giveup' })}
+	onendturn={() => send({ t: 'endturn' })}
 	onoffer={(offer) => send({ t: 'offer', ...offer })}
 	onrespond={(_, accept) => send({ t: 'respond', accept })}
 	{anytimePlayers}
