@@ -32,8 +32,8 @@
 		src?: string;
 		/** Small markers on countries, e.g. a Fortress with the rounds left: code → { icon, text, label }. */
 		badges?: Record<string, { icon: string; text: string; label: string }>;
-		/** Countries outlined for everyone, e.g. an attack: 'target' (red) and 'attacker' (dashed). */
-		highlights?: Record<string, 'target' | 'attacker'>;
+		/** Countries outlined for everyone: an attack, 'target' (red) and 'attacker' (dashed); 'ally' (dashed gold): in an alliance. */
+		highlights?: Record<string, 'target' | 'attacker' | 'ally'>;
 	}
 
 	let { owners = {}, selectable, onpick, ownerNames = {}, src = '/assets/map/board.json', badges = {}, highlights = {} }: Props = $props();
@@ -416,6 +416,11 @@
 		stroke: #d9153b;
 		stroke-width: 5;
 		animation: target 1s ease-in-out infinite;
+	}
+	.highlights .ally {
+		stroke: #b89d33;
+		stroke-width: 3;
+		stroke-dasharray: 6 4;
 	}
 	.highlights .attacker {
 		stroke: #000;

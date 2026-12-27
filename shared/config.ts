@@ -1,5 +1,6 @@
 // Every tunable number in the game, in one place (AGENTS.md).
 // Section numbers refer to docs/GAME_RULES.md.
+import countryData from '../public/assets/map/countries.json';
 
 /** The five category cards (1.3), in rulebook order. */
 export const CATEGORIES = ['athletes', 'history-science', 'celebrities', 'friends-family', 'fictional'] as const;
@@ -169,6 +170,21 @@ export const CONFIG = {
 	/** 2.3 and 11: no hand limit. */
 	handLimit: Infinity,
 
+	/** 8.1: the player offered an alliance has this long to accept (no answer counts as a refusal). */
+	allianceOfferSeconds: 20,
+	/** 8.3 and 11: allies whose empires together form a connected chain this long share the win (checked when the time runs out). */
+	allianceWinChain: 15,
+	/** 6.4 Betrayal: the duel with your former ally gives this many more seconds per answer (both players). */
+	betrayalExtraSeconds: 15,
+	/** 7.6 and 11 Blitz (room setting): the attacker names one person per checkable category in this many seconds. */
+	blitzSeconds: 60,
+	/** 7.6 Blitz: each defence level (and Reinforcements) takes this many seconds off the attacker's clock… */
+	blitzSecondsPerDefence: 10,
+	/** …but the attacker always gets at least this many (before Veterans). */
+	blitzMinSeconds: 20,
+	/** 7.6 Blitz: the categories to name, one person each. Friends & Family can't be checked automatically, so it isn't one. */
+	blitzCategories: ['athletes', 'history-science', 'celebrities', 'fictional'] as Category[],
+
 	/** 9.4 and 11: an attack paid with Fame costs this much (the Attack and Navy wildcards make it free). */
 	attackCostFame: 3,
 	/** 7.5 and 11: the defender wins: the attacker pays them this much (or all their Fame if they have less). */
@@ -247,10 +263,21 @@ export const CONFIG = {
 
 export type Continent = keyof typeof CONFIG.continentBonus;
 
+/** 5.3: the continents' names, for the score breakdown. */
+export const CONTINENT_NAMES: Record<Continent, string> = {
+	oceania: 'Oceania',
+	'south-america': 'South America',
+	'north-america': 'North America',
+	africa: 'Africa',
+	europe: 'Europe',
+	asia: 'Asia',
+};
+
 /**
- * 5.3: the starred (2-point) countries and each country's continent.
- * Empty until the owner provides the lists: until then every country is worth
- * 1 point and there are no continent bonuses.
+ * 5.3: the starred (2-point) countries and each country's continent, read from
+ * public/assets/map/countries.json (each country's "starred" and "continent").
  */
-export const STARRED_COUNTRIES: readonly string[] = [];
-export const CONTINENT_OF: Readonly<Record<string, Continent>> = {};
+export const STARRED_COUNTRIES: readonly string[] = countryData.countries.filter((c) => c.starred === true).map((c) => c.code);
+export const CONTINENT_OF: Readonly<Record<string, Continent>> = Object.fromEntries(
+	countryData.countries.filter((c) => c.continent in CONFIG.continentBonus).map((c) => [c.code, c.continent as Continent]),
+);

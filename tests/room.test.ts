@@ -213,7 +213,7 @@ describe('reconnecting', () => {
 // ---------- Host settings and starting ----------
 
 describe('room settings (section 10) and starting', () => {
-	const settings = { mode: 'slow' as const, timeLimitMinutes: 30, answerSeconds: 45, friendsFamily: false, freePlacement: true };
+	const settings = { mode: 'slow' as const, timeLimitMinutes: 30, answerSeconds: 45, friendsFamily: false, freePlacement: true, attackStyle: 'blitz' as const };
 
 	it('only the host can change the settings', () => {
 		const room = lobby(BEN);
@@ -915,4 +915,72 @@ describe('Phase 7b: attacks in a room', () => {
 		room = ok(send(room, BEN, { t: 'buy', item: 'wall', country: 'B' }));
 		expect(room.game!.defences).toEqual({ B: 1 });
 	});
+});
+
+describe('Phase 7c: alliances and Blitz in a room', () => {
+	/** Anna A, Ben B, Cleo C (a line A — B — C), peace over, 20 Fame each, Anna's turn. */
+	const atWar = (room: RoomState, extra: Partial<NonNullable<RoomState['game']>> = {}): RoomState => ({
+		...room,
+		game: {
+			...room.game!,
+			owners: { A: 'p1', B: 'p2', C: 'p3' },
+			players: room.game!.players.map((p) => ({ ...p, fame: 20, turnsTaken: CONFIG.peaceTurnsPerPlayer, hand: ['alliance', 'betrayal'] })),
+			...extra,
+		},
+	});
+	const annaFirst = (room: RoomState): RoomState => ({ ...room, game: { ...room.game!, turnIndex: room.game!.turnOrder.indexOf('p1') } });
+
+	it('the Attack style setting: Duel unless the host picks Blitz', () => {
+		const room = lobby(BEN);
+		const base = { mode: 'slow' as const, timeLimitMinutes: 30, answerSeconds: 30, friendsFamily: true, freePlacement: false };
+		expect(ok(send(room, ANNA, { t: 'settings', settings: base })).settings.attackStyle).toBe('duel');
+		expect(ok(send(room, ANNA, { t: 'settings', settings: { ...base, attackStyle: 'blitz' } })).settings.attackStyle).toBe('blitz');
+		expect(ok(send(room, ANNA, { t: 'settings', settings: { ...base, attackStyle: 'nope' as never } })).settings.attackStyle).toBe('duel');
+	});
+
+	it('offer an alliance; only that player answers; the alarm ends the offer in time', () => {
+		let room = annaFirst(atWar(game(BEN, CLEO)));
+		room = ok(send(room, ANNA, { t: 'play', wildcard: 'alliance', player: 'p2' }));
+		expect(nextAlarm(room)).toBe(T0 + CONFIG.allianceOfferSeconds * 1000);
+		expect(send(room, CLEO, { t: 'ally', accept: true }).error).toMatch(/isn’t for you/);
+		room = ok(send(room, BEN, { t: 'ally', accept: true }));
+		expect(room.game!.alliances).toEqual([['p1', 'p2']]);
+		room = ok(send(room, ANNA, { t: 'endalliance' }));
+		expect(room.game!.alliances).toEqual([]);
+	});
+
+	it('tag in: the ally searches and answers; they don’t vote on their own answer', () => {
+		// Ben and Cleo are allies; Anna attacks Ben's B.
+		let room = annaFirst(atWar(game(BEN, CLEO, DAN), { owners: { A: 'p1', B: 'p2', C: 'p3' }, alliances: [['p2', 'p3']] }));
+		room = ok(send(room, ANNA, { t: 'attack', country: 'B' }));
+		room = advance(room, ctx(T0 + CONFIG.shieldSeconds * 1000));
+		room = ok(startCheck(room, ANNA.id, { id: 'Q1', label: 'Usain Bolt' }, 't1', ctx(T0 + 7000)));
+		room = finishCheck(room, 't1', { decided: true, accepted: true, reason: 'ok' }, ctx(T0 + 8000));
+		expect(room.game!.step).toMatchObject({ actor: 'p2' });
+		room = ok(send(room, CLEO, { t: 'tagin' }, ctx(T0 + 9000)));
+		expect(searchProblem(room, BEN.id)).toMatch(/isn’t your turn/);
+		expect(searchProblem(room, CLEO.id)).toBeNull();
+		room = ok(startCheck(room, CLEO.id, { id: 'Q2', label: 'Someone' }, 't2', ctx(T0 + 10_000)));
+		room = finishCheck(room, 't2', { decided: false, reason: 'no data' }, ctx(T0 + 11_000));
+		expect(room.vote?.voters).toEqual([DAN.id]);
+	});
+
+	it('Blitz: the attacker answers 4 categories, switching category by intent', () => {
+		let room = annaFirst(atWar(game(BEN), { settings: { ...room0Settings(), attackStyle: 'blitz' }, owners: { A: 'p1', B: 'p2' } }));
+		room = ok(send(room, ANNA, { t: 'attack', country: 'B' }));
+		room = advance(room, ctx(T0 + CONFIG.shieldSeconds * 1000));
+		expect(room.game!.step).toMatchObject({ name: 'name', purpose: 'blitz', actor: 'p1', category: 'athletes' });
+		room = ok(send(room, ANNA, { t: 'blitzcat', category: 'fictional' }, ctx(T0 + 7000)));
+		expect(room.game!.step).toMatchObject({ category: 'fictional' });
+		const people = ['Sherlock Holmes', 'Usain Bolt', 'Marie Curie', 'Beyoncé'];
+		for (const [i, label] of people.entries()) {
+			room = ok(startCheck(room, ANNA.id, { id: `Q${i}`, label }, `b${i}`, ctx(T0 + 8000 + i * 1000)));
+			room = finishCheck(room, `b${i}`, { decided: true, accepted: true, reason: 'ok' }, ctx(T0 + 8500 + i * 1000));
+		}
+		expect(room.game!.owners.B).toBe('p1');
+	});
+
+	function room0Settings() {
+		return { mode: 'slow' as const, timeLimitMinutes: 60, answerSeconds: 30, friendsFamily: true, freePlacement: false };
+	}
 });

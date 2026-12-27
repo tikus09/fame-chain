@@ -31,6 +31,11 @@ import {
 	giveUp,
 	makeOffer,
 	respondOffer,
+	respondAlliance,
+	endAlliance,
+	tagIn,
+	chooseBlitzCategory,
+	ATTACK_STYLES,
 	resumeAnswer,
 	DEFAULT_SETTINGS,
 	draw,
@@ -169,7 +174,15 @@ export type Intent =
 	/** 4.8: offer a blocking neighbour Fame for a Passage or a Buy-out. */
 	| { t: 'offer'; kind: DealKind; to: string; fame: number; country?: string }
 	/** 4.8: accept or refuse the offer made to you. */
-	| { t: 'respond'; accept: boolean };
+	| { t: 'respond'; accept: boolean }
+	/** 8.1: accept or refuse the alliance offered to you. */
+	| { t: 'ally'; accept: boolean }
+	/** 8.4: end your alliance at the start of your turn. */
+	| { t: 'endalliance' }
+	/** 8.2: tag in for your ally in a duel or Blitz. */
+	| { t: 'tagin' }
+	/** 7.6 Blitz: switch to another category. */
+	| { t: 'blitzcat'; category: Category };
 
 export interface RoomOutcome {
 	room: RoomState;
@@ -288,6 +301,7 @@ function changeSettings(room: RoomState, userId: string, settings: Settings): Ro
 		friendsFamily: settings?.friendsFamily === true,
 		freePlacement: settings?.freePlacement === true,
 		...(settings?.testMode === true ? { testMode: true } : {}),
+		attackStyle: ATTACK_STYLES.includes(settings?.attackStyle as never) ? settings.attackStyle : 'duel',
 	};
 	const problem = settingsProblem(clean);
 	if (problem) return fail(room, problem);
@@ -358,11 +372,11 @@ function openVote(room: RoomState, now: number, reason: string, ctx?: Ctx): Room
 	const game = room.game!;
 	if (game.step.name !== 'check') return room;
 	const answerer = userOfPlayer(room, actingPlayerId(game));
-	// A duel (owner's decision): only players outside the duel vote; with none, the answer counts.
-	const duelists =
-		game.step.purpose === 'duel' && game.attack ? [game.attack.attacker, game.attack.defender].map((p) => userOfPlayer(room, p)) : [answerer];
+	// A duel or Blitz (owner's decision): only players outside it vote (not an ally who tagged in either); with none, the answer counts.
+	const fight = (game.step.purpose === 'duel' || game.step.purpose === 'blitz') && game.attack;
+	const duelists = fight ? [game.attack!.attacker, game.attack!.defender].map((p) => userOfPlayer(room, p)).concat(answerer) : [answerer];
 	const voters = room.seats.map((s) => s.userId).filter((id) => !duelists.includes(id));
-	if (voters.length === 0 && game.step.purpose === 'duel' && ctx) {
+	if (voters.length === 0 && fight && ctx) {
 		const { person, country, category } = game.step;
 		const outcome = resolveCheck(game, actingPlayerId(game), true, ctx);
 		return withGame(
@@ -586,7 +600,7 @@ export function nextAlarm(room: RoomState): number | null {
 	const times: number[] = [];
 	if (!game.timeUp) times.push(game.endsAt);
 	if (game.step.name === 'name') times.push(game.step.paused ? game.step.paused.resumeBy : game.step.deadline);
-	if (game.step.name === 'backup' || game.step.name === 'shield' || game.step.name === 'race' || game.step.name === 'offer' || game.step.name === 'scout') {
+	if (game.step.name === 'backup' || game.step.name === 'shield' || game.step.name === 'race' || game.step.name === 'offer' || game.step.name === 'scout' || game.step.name === 'alliance') {
 		times.push(game.step.deadline);
 	}
 	for (const c of Object.values(room.races ?? {})) times.push(c.deadline);
@@ -662,6 +676,14 @@ export function act(room: RoomState, userId: string, intent: Intent, ctx: Ctx): 
 			);
 		case 'respond':
 			return wildcardAction(moved, userId, ctx, (game, playerId) => respondOffer(game, playerId, intent.accept === true, ctx));
+		case 'ally':
+			return wildcardAction(moved, userId, ctx, (game, playerId) => respondAlliance(game, playerId, intent.accept === true, ctx));
+		case 'endalliance':
+			return wildcardAction(moved, userId, ctx, (game, playerId) => endAlliance(game, playerId, ctx));
+		case 'tagin':
+			return wildcardAction(moved, userId, ctx, (game, playerId) => tagIn(game, playerId, ctx));
+		case 'blitzcat':
+			return wildcardAction(moved, userId, ctx, (game, playerId) => chooseBlitzCategory(game, playerId, intent.category, ctx));
 		case 'draw':
 		case 'pick':
 		case 'name':

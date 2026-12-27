@@ -101,6 +101,13 @@
 				{/each}
 			</select>
 		</label>
+		<label class="field">
+			<span class="field-label">Attack style</span>
+			<select class="input" bind:value={settings.attackStyle}>
+				<option value="duel">Duel: take turns naming people (7.4)</option>
+				<option value="blitz">Blitz: the attacker names {CONFIG.blitzCategories.length} people in {CONFIG.blitzSeconds} s (7.6)</option>
+			</select>
+		</label>
 		<label class="check">
 			<input type="checkbox" bind:checked={settings.friendsFamily} />
 			<span>Friends &amp; Family cards <small class="muted">(off: drawn again, handy with strangers)</small></span>

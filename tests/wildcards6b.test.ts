@@ -127,9 +127,8 @@ describe('test mode (host setting)', () => {
 		expect(settingsProblem({ ...DEFAULT_SETTINGS, testMode: true })).toBeNull();
 	});
 
-	it('16 cards so far (Jackpot, Embargo, Attack, Navy from Phase 7), none needing alliances', () => {
-		expect(PLAYABLE_WILDCARDS).toHaveLength(16);
-		for (const w of ['betrayal', 'alliance'] as const) expect(PLAYABLE_WILDCARDS).not.toContain(w);
+	it('all 18 wildcards can be played (Alliance and Betrayal since Phase 7c)', () => {
+		expect([...PLAYABLE_WILDCARDS].sort()).toEqual([...WILDCARDS].sort());
 	});
 });
 

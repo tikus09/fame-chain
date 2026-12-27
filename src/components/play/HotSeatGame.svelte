@@ -14,6 +14,10 @@
 		canPlayWildcard,
 		makeOffer,
 		respondOffer,
+		respondAlliance,
+		endAlliance,
+		tagIn,
+		chooseBlitzCategory,
 		chooseCategory,
 		currentPlayerId,
 		draw,
@@ -103,6 +107,10 @@
 	onendturn={() => run(endTurnAfterAttack(game, currentPlayerId(game), ctx()))}
 	onoffer={(offer) => run(makeOffer(game, currentPlayerId(game), offer, ctx()))}
 	onrespond={(playerId, accept) => run(respondOffer(game, playerId, accept, ctx()))}
+	onally={(playerId, accept) => run(respondAlliance(game, playerId, accept, ctx()))}
+	onendalliance={() => run(endAlliance(game, currentPlayerId(game), ctx()))}
+	ontagin={(playerId) => run(tagIn(game, playerId, ctx()))}
+	onblitzcat={(category) => run(chooseBlitzCategory(game, actingPlayerId(game), category, ctx()))}
 	{anytimePlayers}
 >
 	{#snippet actions()}
