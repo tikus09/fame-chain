@@ -5,6 +5,7 @@
 	import { CATEGORY_HINTS } from '../../../shared/config';
 	import {
 		actingPlayerId,
+		arrangeSpy,
 		canPlayWildcard,
 		chooseCategory,
 		currentPlayerId,
@@ -15,6 +16,7 @@
 		submitName,
 		tick,
 		viewFor,
+		type AnswerCategory,
 		type Ctx,
 		type GameState,
 		type MapData,
@@ -60,10 +62,12 @@
 	/** Whoever acts now: the answering player (a Back-Up try) or the turn player. */
 	const me = () => actingPlayerId(game);
 
-	// The Back-Up pause: on one screen, a button for each player who can play Back-Up now.
-	const backUpPlayers = $derived(
-		game.step.name === 'backup' ? game.players.filter((p) => canPlayWildcard(game, p.id, 'back-up', map, now) === null).map((p) => p.id) : [],
+	// The Back-Up or Shield pause: on one screen, a button for each player who can play the card now.
+	const anytimeCard = $derived(game.step.name === 'backup' ? 'back-up' : game.step.name === 'shield' ? 'shield' : null);
+	const anytimePlayers = $derived(
+		anytimeCard ? game.players.filter((p) => canPlayWildcard(game, p.id, anytimeCard, map, now) === null).map((p) => p.id) : [],
 	);
+	const hint = (c: AnswerCategory) => (c === 'any' ? 'someone famous' : CATEGORY_HINTS[c].toLowerCase());
 
 	function confirmQuit() {
 		if (game.step.name === 'over' || confirm('Quit this game? It can’t be resumed.')) onquit();
@@ -82,9 +86,10 @@
 	ondraw={() => run(draw(game, me(), ctx()))}
 	onpick={(code) => run(pick(game, me(), code, ctx()))}
 	onname={(person) => run(submitName(game, me(), person, ctx()))}
-	onplay={(playerId, wildcard) => run(playWildcard(game, playerId, wildcard, ctx()))}
+	onplay={(playerId, wildcard, choices) => run(playWildcard(game, playerId, wildcard, ctx(), choices))}
+	onarrange={(order) => run(arrangeSpy(game, currentPlayerId(game), order, ctx()))}
 	oncategory={(category) => run(chooseCategory(game, currentPlayerId(game), category, ctx()))}
-	{backUpPlayers}
+	{anytimePlayers}
 >
 	{#snippet actions()}
 		<button type="button" class="btn btn-ghost" onclick={confirmQuit}>Quit game</button>
@@ -99,7 +104,7 @@
 				<h2>{game.step.person}</h2>
 				<p class="muted">
 					Is {game.step.person}
-					{CATEGORY_HINTS[game.step.category].toLowerCase()} from {country(game.step.country)}? (Stands in for the Wikipedia
+					{hint(game.step.category)} from {country(game.step.country)}? (Stands in for the Wikipedia
 					check, which comes later.)
 				</p>
 			{/if}

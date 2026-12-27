@@ -109,6 +109,12 @@
 			<input type="checkbox" bind:checked={settings.freePlacement} />
 			<span>Free placement <small class="muted">(claim any free country, not just next to yours)</small></span>
 		</label>
+		{#if CONFIG.testModeAvailable}
+			<label class="check">
+				<input type="checkbox" bind:checked={settings.testMode} />
+				<span>Test mode <small class="muted">(everyone starts with one of each wildcard; not a real game)</small></span>
+			</label>
+		{/if}
 	</fieldset>
 
 	{#if error}

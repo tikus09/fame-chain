@@ -30,9 +30,11 @@
 		ownerNames?: Record<string, string>;
 		/** Where the board data comes from. */
 		src?: string;
+		/** Small markers on countries, e.g. a Fortress with the rounds left: code → { icon, text, label }. */
+		badges?: Record<string, { icon: string; text: string; label: string }>;
 	}
 
-	let { owners = {}, selectable, onpick, ownerNames = {}, src = '/assets/map/board.json' }: Props = $props();
+	let { owners = {}, selectable, onpick, ownerNames = {}, src = '/assets/map/board.json', badges = {} }: Props = $props();
 
 	let board = $state<BoardData | null>(null);
 	let failed = $state(false);
@@ -185,6 +187,25 @@
 	}
 
 	const reset = () => (view = clampView([...full], full));
+
+	// ---------- Badges (e.g. Fortress) ----------
+	// Placed at the middle of the country's outline, measured once the map is drawn.
+	let centres = $state<Record<string, [number, number]>>({});
+	$effect(() => {
+		if (!svg || !board) return;
+		const missing = Object.keys(badges).filter((code) => !(code in centres));
+		if (missing.length === 0) return;
+		const found: Record<string, [number, number]> = {};
+		for (const code of missing) {
+			const el = svg.querySelector<SVGPathElement>(`[data-code="${code}"]`);
+			if (!el) continue;
+			const b = el.getBBox();
+			found[code] = [b.x + b.width / 2, b.y + b.height / 2];
+		}
+		centres = { ...centres, ...found };
+	});
+	/** Badge size in board units: readable at the whole-map view, smaller when zoomed in. */
+	const badgeSize = $derived(Math.max(view[2] / 40, full[2] / 300));
 </script>
 
 <!-- Search sits above the map (as in the preview), so nothing covers the board. -->
@@ -283,6 +304,17 @@
 					{/each}
 				</g>
 			{/if}
+			{#each Object.entries(badges) as [code, badge] (code)}
+				{#if centres[code]}
+					{@const [x, y] = centres[code]}
+					<g class="badge" transform="translate({x} {y})" pointer-events="none" role="img" aria-label={badge.label}>
+						<title>{badge.label}</title>
+						<rect x={-badgeSize * 1.1} y={-badgeSize * 0.6} width={badgeSize * 2.2} height={badgeSize * 1.2} rx={badgeSize * 0.35} />
+						<text x={-badgeSize * 0.5} y="0" font-size={badgeSize * 0.8}>{badge.icon}</text>
+						<text x={badgeSize * 0.5} y="0" font-size={badgeSize * 0.8}>{badge.text}</text>
+					</g>
+				{/if}
+			{/each}
 		</svg>
 
 		<div class="zoom">
@@ -362,6 +394,19 @@
 		}
 	}
 
+	.badge rect {
+		fill: #fff;
+		stroke: #000;
+		stroke-width: 1.5;
+		vector-effect: non-scaling-stroke;
+	}
+	.badge text {
+		font-family: var(--font-ui, sans-serif);
+		font-weight: 700;
+		fill: #000;
+		text-anchor: middle;
+		dominant-baseline: central;
+	}
 	.zoom {
 		position: absolute;
 		right: 12px;

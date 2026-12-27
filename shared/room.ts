@@ -17,6 +17,9 @@ import { CONFIG, type Category, type WildcardId } from './config';
 import {
 	createGame,
 	actingPlayerId,
+	arrangeSpy,
+	raceProblem,
+	resolveRace,
 	chooseCategory,
 	currentPlayerId,
 	pauseAnswer,
@@ -36,6 +39,8 @@ import {
 	type GameView,
 	type Outcome,
 	type Settings,
+	type AnswerCategory,
+	type WildcardChoices,
 } from './engine';
 
 // ---------------------------------------------------------------------------
@@ -85,7 +90,7 @@ export interface Check {
 export interface CheckResult {
 	person: string;
 	country: string;
-	category: Category;
+	category: AnswerCategory;
 	accepted: boolean;
 	/** E.g. "Lionel Messi: Argentina, association football player" or "Not from Brazil (citizenship: Argentina)". */
 	reason: string;
@@ -122,6 +127,8 @@ export interface RoomState {
 	online: string[];
 	/** User id → when their last connection closed. */
 	away: Record<string, number>;
+	/** Open Season online (6.4): the answers being checked right now, by user id. */
+	races?: Record<string, Check>;
 }
 
 export type Intent =
@@ -135,7 +142,9 @@ export type Intent =
 	| { t: 'name'; person: string }
 	| { t: 'vote'; accept: boolean }
 	/** Play a wildcard from your hand (section 6). */
-	| { t: 'play'; wildcard: WildcardId }
+	| ({ t: 'play'; wildcard: WildcardId } & Omit<WildcardChoices, 'together'>)
+	/** Spy: put the cards back in this order. */
+	| { t: 'arrange'; order: number[] }
 	/** KnowItAll: the category you choose. */
 	| { t: 'category'; category: Category };
 
@@ -255,6 +264,7 @@ function changeSettings(room: RoomState, userId: string, settings: Settings): Ro
 		answerSeconds: Number(settings?.answerSeconds),
 		friendsFamily: settings?.friendsFamily === true,
 		freePlacement: settings?.freePlacement === true,
+		...(settings?.testMode === true ? { testMode: true } : {}),
 	};
 	const problem = settingsProblem(clean);
 	if (problem) return fail(room, problem);
@@ -355,9 +365,16 @@ function settleVote(room: RoomState, ctx: Ctx, final: boolean): RoomState {
 // ---------------------------------------------------------------------------
 
 /** Can this player search for a name now? (Their turn, naming, not Friends & Family.) */
-export function searchProblem(room: RoomState, userId: string): string | null {
+export function searchProblem(room: RoomState, userId: string, now = 0): string | null {
 	const game = room.game;
 	if (room.phase !== 'playing' || !game) return 'No game is being played.';
+	// Open Season: every player races at once.
+	if (game.step.name === 'race') {
+		const playerId = playerOfUser(room, userId);
+		if (!playerId) return 'You’re watching this game.';
+		if (room.races?.[userId]) return 'Your answer is being checked.';
+		return raceProblem(game, playerId, now);
+	}
 	if (playerOfUser(room, userId) !== actingPlayerId(game)) return 'It isn’t your turn.';
 	if (game.step.name !== 'name') return 'You can’t name someone now.';
 	if (game.step.category === 'friends-family') return 'Friends & Family names are typed in and voted on.';
@@ -377,16 +394,22 @@ export function startCheck(
 	ctx: Ctx,
 ): RoomOutcome {
 	const moved = advance(room, ctx);
-	const problem = searchProblem(moved, userId);
+	const problem = searchProblem(moved, userId, ctx.now);
 	if (problem) return fail(moved, problem);
 	const playerId = playerOfUser(moved, userId)!;
+	const check: Check = { token, personId: person.id, label: person.label, image: person.image, deadline: ctx.now + CONFIG.checkSeconds * 1000 };
+	if (moved.game!.step.name === 'race') {
+		const used = raceProblem(moved.game!, playerId, ctx.now, String(person.label), person.id);
+		if (used) return fail(moved, used);
+		return { room: { ...moved, races: { ...moved.races, [userId]: check } } };
+	}
 	const outcome = submitName(moved.game!, playerId, String(person.label).slice(0, 100), ctx, person.id);
 	let next = withGame(moved, outcome.state);
 	if (outcome.error) return { room: next, error: outcome.error.message };
 	next = {
 		...next,
 		lastResult: null,
-		check: { token, personId: person.id, label: person.label, image: person.image, deadline: ctx.now + CONFIG.checkSeconds * 1000 },
+		check,
 	};
 	return { room: next };
 }
@@ -397,6 +420,8 @@ export type CheckVerdict = { decided: true; accepted: boolean; reason: string } 
 /** The check's answer arrives. Ignored if it's for an old check (timed out, turn over). */
 export function finishCheck(room: RoomState, token: string, verdict: CheckVerdict, ctx: Ctx): RoomState {
 	const game = room.game;
+	const racer = Object.entries(room.races ?? {}).find(([, c]) => c.token === token);
+	if (racer && game) return finishRace(room, racer[0], racer[1], verdict, ctx);
 	if (!room.check || room.check.token !== token || !game || game.step.name !== 'check') return room;
 	if (!verdict.decided) return openVote(room, ctx.now, `Couldn’t check automatically: ${verdict.reason}.`);
 	const { person, country, category } = game.step;
@@ -408,13 +433,35 @@ export function finishCheck(room: RoomState, token: string, verdict: CheckVerdic
 }
 
 /**
+ * An Open Season answer was checked: the first accepted one wins the country.
+ * One the check can't decide counts as a miss (no vote in a race); the player may try again.
+ */
+function finishRace(room: RoomState, userId: string, check: Check, verdict: CheckVerdict, ctx: Ctx): RoomState {
+	const { [userId]: _, ...races } = room.races ?? {};
+	const game = room.game!;
+	const next: RoomState = { ...room, races };
+	const playerId = playerOfUser(room, userId);
+	if (game.step.name !== 'race' || !playerId) return next;
+	const accepted = verdict.decided && verdict.accepted;
+	const reason = verdict.decided ? verdict.reason : `Couldn’t check: ${verdict.reason}`;
+	const outcome = resolveRace(game, playerId, check.label, accepted, ctx, check.personId);
+	if (outcome.error) return next;
+	return withGame(
+		{ ...next, lastResult: { person: check.label, country: game.step.country, category: 'any', accepted, reason, image: check.image } },
+		outcome.state,
+	);
+}
+
+/**
  * Wikipedia couldn't be searched: the typed name goes in as it is and the table
  * votes on it, so the game never gets stuck.
  */
 export function nameWithVote(room: RoomState, userId: string, person: string, reason: string, ctx: Ctx): RoomOutcome {
 	const moved = advance(room, ctx);
-	const problem = searchProblem(moved, userId);
+	const problem = searchProblem(moved, userId, ctx.now);
 	if (problem) return fail(moved, problem);
+	// No vote in an Open Season race: just try again.
+	if (moved.game!.step.name === 'race') return fail(moved, 'Couldn’t search Wikipedia right now. Try again.');
 	const outcome = submitName(moved.game!, playerOfUser(moved, userId)!, String(person).slice(0, 100), ctx);
 	const next = withGame(moved, outcome.state);
 	if (outcome.error) return { room: next, error: outcome.error.message };
@@ -425,16 +472,19 @@ export function nameWithVote(room: RoomState, userId: string, person: string, re
 // What each player is sent (2.6: wildcard hands are secret)
 // ---------------------------------------------------------------------------
 
-export interface RoomView extends Omit<RoomState, 'game' | 'check'> {
+export interface RoomView extends Omit<RoomState, 'game' | 'check' | 'races'> {
 	game: GameView | null;
 	check: Omit<Check, 'token'> | null;
+	/** Open Season: who has an answer being checked right now (user id → who they picked). */
+	racing: Record<string, string>;
 }
 
 /** The room as one player may see it: other players' wildcards show only as a count. */
 export function viewFor(room: RoomState, userId: string): RoomView {
-	const { check, ...rest } = room;
+	const { check, races, ...rest } = room;
 	return {
 		...rest,
+		racing: Object.fromEntries(Object.entries(races ?? {}).map(([id, c]) => [id, c.label])),
 		check: check ? { personId: check.personId, label: check.label, image: check.image, deadline: check.deadline } : null,
 		game: room.game ? gameViewFor(room.game, playerOfUser(room, userId) ?? null) : null,
 	};
@@ -458,7 +508,8 @@ const KEEP_LOG = 60;
 /** Stores a new engine state: trims the log (only the latest events are shown) and notices the end. */
 function withGame(room: RoomState, game: GameState): RoomState {
 	const trimmed = game.log.length > KEEP_LOG ? { ...game, log: game.log.slice(-KEEP_LOG) } : game;
-	return { ...room, game: trimmed, phase: trimmed.step.name === 'over' ? 'over' : room.phase };
+	const races = trimmed.step.name === 'race' ? room.races : undefined;
+	return { ...room, game: trimmed, phase: trimmed.step.name === 'over' ? 'over' : room.phase, races };
 }
 
 /** When the current player's turn passes because they're away, or null if it doesn't. */
@@ -466,7 +517,7 @@ export function awayTurnDeadline(room: RoomState): number | null {
 	const game = room.game;
 	if (room.phase !== 'playing' || !game) return null;
 	// The naming step has its own answer timer in the engine; the check is the vote.
-	if (game.step.name !== 'draw' && game.step.name !== 'pick' && game.step.name !== 'choose') return null;
+	if (game.step.name !== 'draw' && game.step.name !== 'pick' && game.step.name !== 'choose' && game.step.name !== 'spy') return null;
 	const userId = userOfPlayer(room, currentPlayerId(game));
 	if (!userId || room.online.includes(userId)) return null;
 	const turnStarted = game.log.findLast((e) => e.type === 'turn')?.at ?? game.startedAt;
@@ -483,6 +534,9 @@ export function advance(room: RoomState, ctx: Ctx): RoomState {
 		next = finishCheck(next, next.check.token, { decided: false, reason: 'Wikidata took too long to answer' }, ctx);
 	}
 	if (next.vote && ctx.now >= next.vote.deadline) next = settleVote(next, ctx, true);
+	for (const c of Object.values(next.races ?? {})) {
+		if (ctx.now >= c.deadline) next = finishCheck(next, c.token, { decided: false, reason: 'Wikidata took too long to answer' }, ctx);
+	}
 	const awayDeadline = awayTurnDeadline(next);
 	if (awayDeadline !== null && ctx.now >= awayDeadline && next.game) {
 		next = withGame(next, passTurn(next.game, currentPlayerId(next.game), ctx).state);
@@ -497,7 +551,8 @@ export function nextAlarm(room: RoomState): number | null {
 	const times: number[] = [];
 	if (!game.timeUp) times.push(game.endsAt);
 	if (game.step.name === 'name') times.push(game.step.paused ? game.step.paused.resumeBy : game.step.deadline);
-	if (game.step.name === 'backup') times.push(game.step.deadline);
+	if (game.step.name === 'backup' || game.step.name === 'shield' || game.step.name === 'race') times.push(game.step.deadline);
+	for (const c of Object.values(room.races ?? {})) times.push(c.deadline);
 	if (room.check) times.push(room.check.deadline);
 	if (room.vote) times.push(room.vote.deadline);
 	const away = awayTurnDeadline(room);
@@ -524,7 +579,19 @@ export function act(room: RoomState, userId: string, intent: Intent, ctx: Ctx): 
 		case 'lobby':
 			return backToLobby(moved, userId);
 		case 'play':
-			return wildcardAction(moved, userId, ctx, (game, playerId) => playWildcard(game, playerId, intent.wildcard, ctx));
+			return wildcardAction(moved, userId, ctx, (game, playerId) =>
+				playWildcard(game, playerId, intent.wildcard, ctx, {
+					country: typeof intent.country === 'string' ? intent.country : undefined,
+					give: typeof intent.give === 'string' ? intent.give : undefined,
+					category: typeof intent.category === 'string' ? intent.category : undefined,
+					// Online, Open Season is a race: everyone answers at once.
+					together: true,
+				}),
+			);
+		case 'arrange':
+			return wildcardAction(moved, userId, ctx, (game, playerId) =>
+				arrangeSpy(game, playerId, Array.isArray(intent.order) ? intent.order.map(Number) : [], ctx),
+			);
 		case 'category':
 			return wildcardAction(moved, userId, ctx, (game, playerId) => chooseCategory(game, playerId, intent.category, ctx));
 		case 'vote':
@@ -576,8 +643,10 @@ function wildcardAction(room: RoomState, userId: string, ctx: Ctx, run: (game: G
 /** The search for people starts: the answer timer stops, so slow Wikipedia never eats the player's time. */
 export function pauseForSearch(room: RoomState, userId: string, ctx: Ctx): RoomOutcome {
 	const moved = advance(room, ctx);
-	const problem = searchProblem(moved, userId);
+	const problem = searchProblem(moved, userId, ctx.now);
 	if (problem) return fail(moved, problem);
+	// Open Season is a race with one shared timer: it doesn't stop for one player's search.
+	if (moved.game!.step.name === 'race') return { room: moved };
 	return { room: withGame(moved, pauseAnswer(moved.game!, ctx)) };
 }
 

@@ -89,12 +89,20 @@ and are checked before Wikipedia. The owner is the account whose email is the `A
 `npx wrangler secret put ADMIN_EMAIL` on Cloudflare, and `ADMIN_EMAIL=...` in `.dev.vars` locally
 (see `.dev.vars.example`).
 
-## Wildcards (Phase 6a)
-KnowItAll, Passport, Double Trouble and Back-Up work in online rooms and in `/play`. Your hand shows your
-cards (art in `public/assets/cards/wildcards/`); tap one to read it and play it when the rules allow.
-The rules are in `shared/engine.ts` (`canPlayWildcard`, `playWildcard`, `chooseCategory`), tested in
-`tests/wildcards.test.ts`. After every failed claim there's a short Back-Up pause for everyone
-(`CONFIG.backUpSeconds`). The other wildcards come in later phases.
+## Wildcards (Phases 6a and 6b)
+Twelve wildcards work in online rooms and in `/play`: KnowItAll, Passport, Double Trouble, Back-Up (6a) and
+Revolution, Swap, Open Season, Fortress, Sabotage, Spy, Reverse, Shield (6b). Your hand shows your cards
+(art in `public/assets/cards/wildcards/`); tap one to read it and play it when the rules allow. Cards that
+target something (Fortress, Revolution, Swap, Sabotage) then ask you to pick on the map.
+The rules are in `shared/engine.ts` (`canPlayWildcard`, `wildcardTargets`, `playWildcard`, `arrangeSpy`,
+`resolveRace`), tested in `tests/wildcards.test.ts` and `tests/wildcards6b.test.ts`. After every failed
+claim there's a short Back-Up pause for everyone (`CONFIG.backUpSeconds`), and whenever Revolution or Swap
+targets a country there's a short Shield pause (`CONFIG.shieldSeconds`). Online, Open Season is a race:
+everyone searches at once and the first accepted answer wins. Attack, Navy, Betrayal, Alliance, Jackpot and
+Embargo come with Phase 7.
+
+**Test mode** (host setting in the lobby, and in the `/play` setup): every player starts with one of each
+playable wildcard, and the table shows a TEST MODE badge. Set `CONFIG.testModeAvailable` to `false` to hide it.
 
 ## Accounts
 Email + password, written by hand (no auth library):

@@ -691,3 +691,116 @@ describe('wildcards in a room', () => {
 		expect(pauseForSearch(room, BEN.id, ctx()).error).toMatch(/isn’t your turn/);
 	});
 });
+
+describe('Phase 6b wildcards and test mode in a room', () => {
+	const giveCard = (room: RoomState, playerId: string, card: (typeof WILDCARDS)[number]): RoomState => ({
+		...room,
+		game: { ...room.game!, players: room.game!.players.map((p) => (p.id === playerId ? { ...p, hand: [...p.hand, card] } : p)) },
+	});
+
+	it('test mode is a host setting; every player starts with one of each playable wildcard', () => {
+		let room = lobby(BEN);
+		const settings = { mode: 'slow' as const, timeLimitMinutes: 30, answerSeconds: 30, friendsFamily: true, freePlacement: false, testMode: true };
+		expect(send(room, BEN, { t: 'settings', settings }).error).toMatch(/Only the host/);
+		room = ok(send(room, ANNA, { t: 'settings', settings }));
+		expect(room.settings.testMode).toBe(true);
+		room = ok(send(room, ANNA, { t: 'start' }, startCtx()));
+		expect(getPlayer(room.game!, 'p2').hand.length).toBe(12);
+		// Still secret: Anna sees only her own
+		expect(viewFor(room, ANNA.id).game!.players[1].hand).toBeNull();
+		// Switching it off drops it
+		const off = ok(send(lobby(BEN), ANNA, { t: 'settings', settings: { ...settings, testMode: false } }));
+		expect(off.settings.testMode).toBeUndefined();
+	});
+
+	it('play sends the card’s choices (Fortress: which country)', () => {
+		let room = giveCard(game(BEN), 'p1', 'fortress');
+		room = { ...room, game: { ...room.game!, owners: { A: 'p1' } } };
+		expect(send(room, ANNA, { t: 'play', wildcard: 'fortress', country: 'E' }).error).toMatch(/highlighted/);
+		room = ok(send(room, ANNA, { t: 'play', wildcard: 'fortress', country: 'A' }));
+		expect(room.game!.fortresses.A).toEqual({ owner: 'p1', roundsLeft: CONFIG.fortressRounds });
+	});
+
+	it('Spy: the cards go only to the spy, who arranges them', () => {
+		let room = giveCard(game(BEN), 'p1', 'spy');
+		room = ok(send(room, ANNA, { t: 'play', wildcard: 'spy' }));
+		expect(viewFor(room, BEN.id).game!.step).toEqual({ name: 'spy', cards: [] });
+		const cards = (viewFor(room, ANNA.id).game!.step as { cards: unknown[] }).cards;
+		expect(cards).toHaveLength(CONFIG.spyCards);
+		expect(send(room, BEN, { t: 'arrange', order: [0, 1, 2] }).error).toMatch(/isn’t your turn/);
+		room = ok(send(room, ANNA, { t: 'arrange', order: [2, 1, 0] }));
+		expect(room.game!.step).toEqual({ name: 'draw' });
+		expect(room.game!.upcoming).toEqual([...cards].reverse());
+	});
+
+	it('Revolution: the Shield pause is on the alarm; the owner may play Shield', () => {
+		let room = giveCard(giveCard(game(BEN), 'p1', 'revolution'), 'p2', 'shield');
+		room = {
+			...room,
+			game: { ...room.game!, owners: { A: 'p1', E: 'p2' }, players: room.game!.players.map((p) => ({ ...p, turnsTaken: CONFIG.peaceTurnsPerPlayer })) },
+		};
+		room = ok(send(room, ANNA, { t: 'play', wildcard: 'revolution', country: 'E' }));
+		expect(nextAlarm(room)).toBe(T0 + CONFIG.shieldSeconds * 1000);
+		room = ok(send(room, BEN, { t: 'play', wildcard: 'shield' }, ctx(T0 + 1000)));
+		expect(room.game!.owners.E).toBe('p2');
+		expect(turnUser(room)).toBe(BEN.id);
+	});
+
+	it('Revolution: the owner searches and is checked, any category, with the timer paused while searching', () => {
+		let room = giveCard(game(BEN), 'p1', 'revolution');
+		room = {
+			...room,
+			game: { ...room.game!, owners: { A: 'p1', E: 'p2' }, players: room.game!.players.map((p) => ({ ...p, turnsTaken: CONFIG.peaceTurnsPerPlayer })) },
+		};
+		room = ok(send(room, ANNA, { t: 'play', wildcard: 'revolution', country: 'E' }));
+		room = advance(room, ctx(T0 + 6000));
+		expect(room.game!.step).toMatchObject({ name: 'name', actor: 'p2', category: 'any', purpose: 'defend' });
+		expect(searchProblem(room, ANNA.id)).toMatch(/isn’t your turn/);
+		room = ok(pauseForSearch(room, BEN.id, ctx(T0 + 7000)));
+		expect(room.game!.step).toMatchObject({ paused: { remainingMs: 14_000 } });
+		room = resumeAfterSearch(room, ctx(T0 + 9000));
+		room = ok(startCheck(room, BEN.id, { id: 'Q5', label: 'Ben Local' }, 'rv', ctx(T0 + 9000)));
+		room = finishCheck(room, 'rv', { decided: true, accepted: true, reason: 'ok' }, ctx(T0 + 10_000));
+		expect(room.game!.owners.E).toBe('p2');
+		expect(room.lastResult).toMatchObject({ category: 'any', accepted: true });
+	});
+
+	it('Open Season online: everyone searches at once, the first accepted answer wins', () => {
+		let room = giveCard(game(BEN, CLEO), 'p1', 'open-season');
+		room = ok(send(room, ANNA, { t: 'play', wildcard: 'open-season' }, { map: MAP, now: T0, rng: () => 0 }));
+		expect(room.game!.step).toEqual({ name: 'race', country: 'A', deadline: T0 + 30_000 });
+		expect(nextAlarm(room)).toBe(T0 + 30_000);
+		// Everyone may search, and the race timer doesn't stop for it
+		for (const u of [ANNA, BEN, CLEO]) expect(searchProblem(room, u.id, T0)).toBeNull();
+		room = ok(pauseForSearch(room, BEN.id, ctx(T0 + 1000)));
+		expect(room.game!.step).toEqual({ name: 'race', country: 'A', deadline: T0 + 30_000 });
+		// Ben and Cleo both pick someone
+		room = ok(startCheck(room, BEN.id, { id: 'Q1', label: 'Ben Pick' }, 'rb', ctx(T0 + 2000)));
+		room = ok(startCheck(room, CLEO.id, { id: 'Q2', label: 'Cleo Pick' }, 'rc', ctx(T0 + 2000)));
+		expect(searchProblem(room, BEN.id, T0 + 2000)).toMatch(/being checked/);
+		expect(viewFor(room, ANNA.id).racing).toEqual({ [BEN.id]: 'Ben Pick', [CLEO.id]: 'Cleo Pick' });
+		expect(JSON.stringify(viewFor(room, ANNA.id))).not.toContain('"rb"'); // no tokens sent
+		// Ben is rejected and may try again; Cleo is accepted and wins
+		room = finishCheck(room, 'rb', { decided: true, accepted: false, reason: 'Not from A' }, ctx(T0 + 3000));
+		expect(room.game!.step.name).toBe('race');
+		expect(searchProblem(room, BEN.id, T0 + 3000)).toBeNull();
+		room = finishCheck(room, 'rc', { decided: true, accepted: true, reason: 'Cleo Pick: A' }, ctx(T0 + 4000));
+		expect(room.game!.owners.A).toBe('p3');
+		expect(room.lastResult).toMatchObject({ person: 'Cleo Pick', accepted: true });
+		expect(turnUser(room)).toBe(BEN.id);
+		expect(room.races).toBeUndefined();
+	});
+
+	it('Open Season online: no vote in a race; a check that can’t decide is a miss', () => {
+		let room = giveCard(game(BEN), 'p1', 'open-season');
+		room = ok(send(room, ANNA, { t: 'play', wildcard: 'open-season' }, { map: MAP, now: T0, rng: () => 0 }));
+		expect(nameWithVote(room, BEN.id, 'Typed', 'down', ctx(T0 + 1000)).error).toMatch(/Try again/);
+		room = ok(startCheck(room, BEN.id, { id: 'Q1', label: 'Ben Pick' }, 'rb', ctx(T0 + 1000)));
+		room = finishCheck(room, 'rb', { decided: false, reason: 'no data' }, ctx(T0 + 2000));
+		expect(room.vote).toBeNull();
+		expect(room.game!.step.name).toBe('race');
+		room = advance(room, ctx(T0 + 30_000));
+		expect(room.game!.owners.A).toBeUndefined();
+		expect(turnUser(room)).toBe(BEN.id);
+	});
+});

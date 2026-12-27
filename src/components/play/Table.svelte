@@ -11,6 +11,10 @@
 	import { CATEGORIES, CATEGORY_HINTS, CATEGORY_NAMES, CONFIG, WILDCARD_NAMES, type Category, type WildcardId } from '../../../shared/config';
 	import {
 		actingPlayerId,
+		nextPlayerId,
+		wildcardTargets,
+		type AnswerCategory,
+		type WildcardChoices,
 		answerSecondsLeft,
 		canPlayWildcard,
 		claimableCountries,
@@ -43,12 +47,19 @@
 		ondraw: () => void;
 		onpick: (code: string) => void;
 		onname: (person: string) => void;
-		/** Play a wildcard (section 6) for a player. */
-		onplay: (playerId: string, wildcard: WildcardId) => void;
+		/** Play a wildcard (section 6) for a player, with what it targets (Fortress, Revolution, Swap, Sabotage). */
+		onplay: (playerId: string, wildcard: WildcardId, choices?: WildcardChoices) => void;
+		/** Spy: put the cards back in this order. */
+		onarrange: (order: number[]) => void;
 		/** KnowItAll: the category chosen. */
 		oncategory: (category: Category) => void;
-		/** During the Back-Up pause: the players this screen can play Back-Up for (online: you, if you hold it). */
-		backUpPlayers?: string[];
+		/**
+		 * During the Back-Up or Shield pause: the players this screen can play Back-Up
+		 * or Shield for (online: you, if you hold it and may play it).
+		 */
+		anytimePlayers?: string[];
+		/** Open Season online: everyone's search for a name, shown in the race panel. */
+		race?: Snippet;
 		/** What to show while an answer is checked: Accept / Reject, or the vote. */
 		/** Replaces the name box while naming (online: search Wikipedia and pick the person). */
 		name?: Snippet;
@@ -72,7 +83,9 @@
 		onname,
 		onplay,
 		oncategory,
-		backUpPlayers = [],
+		onarrange,
+		anytimePlayers = [],
+		race,
 		name,
 		check,
 		actions,
@@ -84,7 +97,18 @@
 	const step = $derived(game.step);
 	/** Who is answering: the turn player, or someone trying Back-Up (6.4). */
 	const actor = $derived(getPlayer(game, actingPlayerId(game)));
-	const backUpTry = $derived((step.name === 'name' || step.name === 'check') && !!step.actor);
+	/** What the answer is for: a normal claim, a Back-Up try, Revolution, Swap or Open Season. */
+	const purpose = $derived(step.name === 'name' || step.name === 'check' ? (step.purpose ?? (step.actor ? 'backup' : 'claim')) : null);
+	const backUpTry = $derived(purpose === 'backup');
+	const catName = (c: AnswerCategory) => (c === 'any' ? 'Any category' : CATEGORY_NAMES[c]);
+	const catHint = (c: AnswerCategory) =>
+		c === 'any' ? 'Anyone famous: an athlete, a historical figure or scientist, a celebrity or a fictional character' : CATEGORY_HINTS[c];
+	/** This turn was set by Sabotage (6.4): who chose it. */
+	const sabotage = $derived.by(() => {
+		const i = game.log.findLastIndex((e) => e.type === 'turn');
+		const e = game.log.slice(i + 1).find((e) => e.type === 'sabotaged');
+		return e?.type === 'sabotaged' && step.name !== 'draw' ? e : null;
+	});
 	/** Can this screen act now? (Naming and the check belong to whoever is answering.) */
 	const canAct = $derived(me === null || me === (step.name === 'name' || step.name === 'check' ? actor.id : current.id));
 
@@ -97,12 +121,97 @@
 	const country = (code: string) => countryNames[code] ?? code;
 	const nameOf = (id: string) => getPlayer(game, id).name;
 
+	// ---------- Playing a card that targets something (Fortress, Revolution, Swap, Sabotage) ----------
+	// The player picks on the board (and, for Sabotage, a category) before the card is played.
+	type Targeting = { player: string; wildcard: WildcardId; country?: string; give?: string };
+	const TARGETED: readonly WildcardId[] = ['fortress', 'revolution', 'swap', 'sabotage'];
+	let targeting = $state<Targeting | null>(null);
+	const targets = $derived(targeting ? wildcardTargets(game, targeting.player, targeting.wildcard, map) : null);
+	const targetStage = $derived(
+		!targeting
+			? null
+			: !targeting.country
+				? 'country'
+				: targeting.wildcard === 'swap' && !targeting.give
+					? 'give'
+					: targeting.wildcard === 'sabotage'
+						? 'category'
+						: null,
+	);
+	function playCard(playerId: string, card: WildcardId) {
+		if (TARGETED.includes(card)) targeting = { player: playerId, wildcard: card };
+		else onplay(playerId, card);
+	}
+	function finishTargeting(t: Targeting, category?: Category) {
+		targeting = null;
+		onplay(t.player, t.wildcard, { country: t.country, give: t.give, category });
+	}
+	function targetPick(code: string) {
+		if (!targeting) return;
+		const t: Targeting = targetStage === 'give' ? { ...targeting, give: code } : { ...targeting, country: code };
+		const done = t.wildcard === 'fortress' || t.wildcard === 'revolution' || (t.wildcard === 'swap' && t.give);
+		if (done) finishTargeting(t);
+		else targeting = t;
+	}
+	$effect(() => {
+		if (step.name !== 'draw') targeting = null;
+	});
+	const targetPrompt = $derived.by(() => {
+		if (!targeting) return '';
+		if (targetStage === 'give') return `Now pick one of your countries to give in exchange for ${country(targeting.country!)}.`;
+		if (targetStage === 'category') return `Choose the category for ${nameOf(nextPlayerId(game))}’s turn (${country(targeting.country!)}).`;
+		switch (targeting.wildcard) {
+			case 'fortress':
+				return `Pick one of your countries to protect for ${CONFIG.fortressRounds} rounds.`;
+			case 'revolution':
+				return 'Pick a country another player owns.';
+			case 'swap':
+				return 'Pick the country you want (one another player owns).';
+			default:
+				return `Pick the country for ${nameOf(nextPlayerId(game))}’s turn (one they could pick).`;
+		}
+	});
+
+	// ---------- Spy: put the cards back in any order ----------
+	let spyOrder = $state<number[]>([]);
+	$effect(() => {
+		if (step.name !== 'spy') spyOrder = [];
+	});
+	const spyCards = $derived(step.name === 'spy' ? step.cards : []);
+	const cardArt = (card: (typeof spyCards)[number]) =>
+		card.kind === 'category' ? `/assets/cards/card-${card.category}.svg` : `/assets/cards/wildcards/wild-${card.wildcard}.svg`;
+	const cardName = (card: (typeof spyCards)[number]) =>
+		card.kind === 'category' ? CATEGORY_NAMES[card.category] : `Wildcard: ${WILDCARD_NAMES[card.wildcard]}`;
+
+	// ---------- Pauses and races ----------
+	const secondsTo = (deadline: number) => Math.max(0, Math.ceil((deadline - now) / 1000));
+	const badges = $derived(
+		Object.fromEntries(
+			Object.entries(game.fortresses ?? {}).map(([code, f]) => [
+				code,
+				{
+					icon: '🏰',
+					text: String(f.roundsLeft),
+					label: `Fortress: ${country(code)} is protected for ${f.roundsLeft} more ${f.roundsLeft === 1 ? 'round' : 'rounds'}`,
+				},
+			]),
+		),
+	);
+
 	const owners = $derived(Object.fromEntries(Object.entries(game.owners).map(([code, id]) => [code, getPlayer(game, id).colour])));
 	const ownerNames = $derived(Object.fromEntries(Object.entries(game.owners).map(([code, id]) => [code, nameOf(id)])));
 	const claimable = $derived(step.name === 'pick' ? claimableCountries(game, current.id, map) : []);
 	// Only the player picking sees the glowing choices; everyone sees the country being named.
 	const selectable = $derived(
-		step.name === 'pick'
+		targetStage === 'country'
+			? (targets?.countries ?? [])
+			: targetStage === 'give'
+				? (targets?.give ?? [])
+				: targetStage === 'category'
+					? [targeting!.country!]
+					: step.name === 'shield' || step.name === 'race'
+						? [step.country]
+						: step.name === 'pick'
 			? canAct
 				? claimable
 				: []
@@ -133,16 +242,27 @@
 	// The last card drawn this turn, shown face up next to the deck.
 	const lastDraw = $derived(game.log.findLast((e) => e.type === 'drew') as Extract<GameEventView, { type: 'drew' }> | undefined);
 	const shownCard = $derived.by(() => {
-		if (step.name === 'pick' || step.name === 'name' || step.name === 'check') return { kind: 'category' as const, category: step.category };
+		if ((step.name === 'name' || step.name === 'check') && step.category === 'any') {
+			const w = purpose === 'race' ? 'open-season' : 'revolution';
+			return { src: `/assets/cards/wildcards/wild-${w}.svg`, alt: `Wildcard: ${WILDCARD_NAMES[w]}` };
+		}
+		if (step.name === 'pick' || step.name === 'name' || step.name === 'check') {
+			const c = step.category as Category;
+			return { src: cardSrc(c), alt: CATEGORY_NAMES[c] };
+		}
+		if (step.name === 'shield') return { src: `/assets/cards/wildcards/wild-${step.action}.svg`, alt: `Wildcard: ${WILDCARD_NAMES[step.action]}` };
+		if (step.name === 'race') return { src: '/assets/cards/wildcards/wild-open-season.svg', alt: 'Wildcard: Open Season' };
 		return null;
 	});
-	const cardSrc = (category: Category) => `/assets/cards/card-${category}.svg`;
+	function cardSrc(category: Category) {
+		return `/assets/cards/card-${category}.svg`;
+	}
 
 	// What happened on the previous turn(s), newest first, in plain words.
 	function describe(e: GameEventView): string | null {
 		switch (e.type) {
 			case 'claimed':
-				return `${nameOf(e.player)} claimed ${country(e.country)} with ${e.person} (${CATEGORY_NAMES[e.category]}).`;
+				return `${nameOf(e.player)} claimed ${country(e.country)} with ${e.person} (${catName(e.category)}).`;
 			case 'failed':
 				return e.reason === 'time'
 					? `${nameOf(e.player)} ran out of time on ${country(e.country)}. It’s still free.`
@@ -158,7 +278,36 @@
 			case 'passed':
 				return `${nameOf(e.player)} was away, so their turn passed.`;
 			case 'played':
-				return `${nameOf(e.player)} played ${WILDCARD_NAMES[e.wildcard]}.`;
+				switch (e.wildcard) {
+					case 'shield':
+						return null; // the "shielded" line says it
+					case 'revolution':
+						return `${nameOf(e.player)} played Revolution on ${country(e.country ?? '')}.`;
+					case 'swap':
+						return `${nameOf(e.player)} played Swap: ${country(e.country ?? '')} for their ${country(e.give ?? '')}.`;
+					case 'fortress':
+						return `${nameOf(e.player)} played Fortress on ${country(e.country ?? '')} (${CONFIG.fortressRounds} rounds).`;
+					case 'sabotage':
+						return `${nameOf(e.player)} played Sabotage on ${nameOf(e.target ?? '')}: ${e.category ? CATEGORY_NAMES[e.category] : ''} from ${country(e.country ?? '')}.`;
+					case 'spy':
+						return `${nameOf(e.player)} played Spy and looked at the next ${CONFIG.spyCards} cards.`;
+					case 'reverse':
+						return `${nameOf(e.player)} played Reverse: turn order changes direction.`;
+					default:
+						return `${nameOf(e.player)} played ${WILDCARD_NAMES[e.wildcard]}.`;
+				}
+			case 'shielded':
+				return `${nameOf(e.player)} played Shield: the ${e.action === 'revolution' ? 'Revolution' : 'Swap'} on ${country(e.country)} is cancelled.`;
+			case 'defended':
+				return `${nameOf(e.player)} kept ${country(e.country)} with ${e.person}.`;
+			case 'revolted':
+				return `${nameOf(e.player)} couldn’t defend ${country(e.country)}: it’s free.`;
+			case 'swapped':
+				return `${nameOf(e.player)} swapped with ${nameOf(e.other)} (${e.person}): got ${country(e.got)}, gave ${country(e.gave)}.`;
+			case 'sabotaged':
+				return `Sabotage: ${nameOf(e.player)} must name ${CATEGORY_NAMES[e.category]} from ${country(e.country)}.`;
+			case 'race-over':
+				return `Nobody won ${country(e.country)} in Open Season. It’s still free.`;
 			case 'chose':
 				return `${nameOf(e.player)} chose ${CATEGORY_NAMES[e.category]} (KnowItAll).`;
 			case 'time-up':
@@ -182,7 +331,8 @@
 
 	const doDraw = () => canAct && step.name === 'draw' && ondraw();
 	function doPick(code: string) {
-		if (canAct && step.name === 'pick') onpick(code);
+		if (targetStage === 'country' || targetStage === 'give') targetPick(code);
+		else if (canAct && step.name === 'pick') onpick(code);
 	}
 	function doName(event: SubmitEvent) {
 		event.preventDefault();
@@ -212,7 +362,7 @@
 	const secondsLeft = $derived(answerSecondsLeft(game, now));
 	const answerFraction = $derived(
 		step.name === 'name'
-			? Math.max(0, Math.min(1, (step.paused ? step.paused.remainingMs : step.deadline - now) / (game.settings.answerSeconds * 1000)))
+			? Math.max(0, Math.min(1, (step.paused ? step.paused.remainingMs : step.deadline - now) / ((purpose === 'defend' ? CONFIG.revolutionSeconds : game.settings.answerSeconds) * 1000)))
 			: 0,
 	);
 
@@ -234,6 +384,41 @@
 	</div>
 {/snippet}
 
+<!-- What the answer is for: the heading and a note (Back-Up, Revolution, Swap, Open Season, Sabotage). -->
+{#snippet answerHeading()}
+	{#if step.name === 'name' || step.name === 'check'}
+		{#if purpose === 'defend'}
+			<h2>Revolution! {actor.name} defends {country(step.country)}</h2>
+			<p class="backup-note">
+				{actor.id === me || me === null ? `${actor.name}: name` : `${actor.name} must name`} a new person from {country(step.country)}, any category, or it becomes free.
+			</p>
+		{:else if purpose === 'revolt'}
+			<h2>{country(step.country)} is free: {actor.name} may claim it</h2>
+			<p class="backup-note">Revolution: any category.</p>
+		{:else if purpose === 'swap'}
+			<h2>Swap: {catName(step.category)} from {country(step.country)}</h2>
+			<p class="backup-note">If it’s accepted, {current.name} trades {country(step.give ?? '')} for {country(step.country)}.</p>
+		{:else if purpose === 'race'}
+			<h2>Open Season: {country(step.country)}</h2>
+			<p class="backup-note">
+				{actor.name}’s go (any category).{step.queue?.length ? ` Next: ${step.queue.map(nameOf).join(', ')}.` : ''}
+			</p>
+		{:else}
+			<h2>{catName(step.category)} from {country(step.country)}</h2>
+			{#if backUpTry}<p class="backup-note">{actor.name}{canAct ? ': your Back-Up try' : ' is using Back-Up'}</p>{/if}
+			{#if sabotage}<p class="backup-note">Sabotage: {nameOf(sabotage.by)} chose this for {nameOf(sabotage.player)}.</p>{/if}
+		{/if}
+	{/if}
+{/snippet}
+
+{#snippet pauseTimer(deadline: number, seconds: number)}
+	{@const left = secondsTo(deadline)}
+	<div class="timer" role="timer" aria-label="{left} seconds left">
+		<div class="timer-fill" style:width="{Math.min(100, (left / seconds) * 100)}%" class:low={left <= 3}></div>
+		<span>{left} s</span>
+	</div>
+{/snippet}
+
 <div class="table">
 	<header class="bar">
 		<div class="turn-banner" style:--colour={current.colour}>
@@ -244,6 +429,8 @@
 				<span><b>{current.name}</b>’s turn</span>
 			{/if}
 		</div>
+		{#if game.settings.testMode}<span class="badge test" title="Everyone started with one of each wildcard">TEST MODE</span>{/if}
+		{#if game.direction === -1 && game.players.length > 2 && step.name !== 'over'}<span class="badge" title="Reverse was played">⟲ Turn order reversed</span>{/if}
 		<div class="clock" class:urgent={clockLeft(game, now) < 60_000} role="timer" aria-label="Game clock">
 			{#if game.timeUp && step.name !== 'over'}
 				<span class="last">Last turn</span>
@@ -272,7 +459,7 @@
 		</div>
 
 		<div class="board">
-			<Board {owners} {ownerNames} {selectable} onpick={doPick} />
+			<Board {owners} {ownerNames} {selectable} {badges} onpick={doPick} />
 		</div>
 
 		<!-- The deck and the turn, at the bottom like the mockup. -->
@@ -289,7 +476,7 @@
 					<img src="/assets/cards/card-back.svg" alt="" width="630" height="880" />
 				</button>
 				{#if shownCard}
-					<img class="face" src={cardSrc(shownCard.category)} alt={CATEGORY_NAMES[shownCard.category]} width="630" height="880" />
+					<img class="face" src={shownCard.src} alt={shownCard.alt} width="630" height="880" />
 				{:else if lastDraw?.card.kind === 'wildcard' && step.name === 'draw'}
 					<img
 						class="face"
@@ -302,7 +489,24 @@
 			</div>
 
 			<div class="turn panel" aria-live="polite">
-				{#if step.name === 'draw'}
+				{#if targeting && step.name === 'draw'}
+					<!-- Playing a card that targets something: pick on the board first -->
+					<h2>{WILDCARD_NAMES[targeting.wildcard]}</h2>
+					<p>{targetPrompt}</p>
+					{#if targetStage === 'category'}
+						<div class="categories">
+							{#each targets?.categories ?? [] as c (c)}
+								<button type="button" class="category" style:--cat="var(--cat-{c})" onclick={() => targeting && finishTargeting(targeting, c)}>
+									<img src={cardSrc(c)} alt="" width="630" height="880" />
+									<span>{CATEGORY_NAMES[c]}</span>
+								</button>
+							{/each}
+						</div>
+					{:else}
+						<p class="muted">The ones you can pick are glowing on the map.</p>
+					{/if}
+					<button type="button" class="btn btn-ghost-dark" onclick={() => (targeting = null)}>Cancel (keep the card)</button>
+				{:else if step.name === 'draw'}
 					{#if canAct}
 						<h2>
 							{#if effects.played === 'double-trouble' && effects.claimsLeft === 1}
@@ -320,6 +524,10 @@
 						{:else}
 							<p class="muted">Everyone sees the category.</p>
 						{/if}
+						{#if effects.played === 'spy'}<p class="muted"><b>Spy:</b> the cards are in the order you chose.</p>{/if}
+						{#if effects.played === 'fortress' || effects.played === 'sabotage' || effects.played === 'reverse'}
+							<p class="muted">{WILDCARD_NAMES[effects.played]} played. Now play your turn as usual.</p>
+						{/if}
 						{#if lastDraw?.player === current.id && lastDraw.card.kind === 'wildcard' && effects.played}
 							<p class="muted">You drew a wildcard: it goes to your hand. Draw again.</p>
 						{/if}
@@ -330,6 +538,62 @@
 							<p class="muted">{current.name} is offline. Their turn passes if they don’t come back in time.</p>
 						{/if}
 					{/if}
+				{:else if step.name === 'spy'}
+					<!-- Spy: only the spy sees the cards; they put them back in any order -->
+					<h2>Spy: the next {CONFIG.spyCards} cards</h2>
+					{#if canAct && spyCards.length > 0}
+						<p>Tap the cards in the order they should come, first card first.</p>
+						<div class="spy-cards">
+							{#each spyCards as card, i (i)}
+								{@const place = spyOrder.indexOf(i)}
+								<button
+									type="button"
+									class="spy-card"
+									class:placed={place >= 0}
+									disabled={place >= 0}
+									onclick={() => (spyOrder = [...spyOrder, i])}
+									aria-label="{cardName(card)}{place >= 0 ? `, card ${place + 1}` : ''}"
+								>
+									<img src={cardArt(card)} alt="" width="630" height="880" />
+									{#if place >= 0}<span class="place">{place + 1}</span>{/if}
+								</button>
+							{/each}
+						</div>
+						<div class="buttons">
+							<button type="button" class="btn btn-primary" disabled={spyOrder.length !== spyCards.length} onclick={() => onarrange(spyOrder)}>
+								Put them back in this order
+							</button>
+							{#if spyOrder.length > 0}
+								<button type="button" class="btn btn-ghost-dark" onclick={() => (spyOrder = [])}>Start again</button>
+							{:else}
+								<button type="button" class="btn btn-ghost-dark" onclick={() => onarrange(spyCards.map((_, i) => i))}>Keep this order</button>
+							{/if}
+						</div>
+						{#if me === null}<p class="muted small">Everyone else: look away!</p>{/if}
+					{:else}
+						<p>{current.name} is looking at the next {CONFIG.spyCards} cards and putting them back in any order.</p>
+					{/if}
+				{:else if step.name === 'shield'}
+					<!-- 6.4 Shield: a short pause whenever Revolution or Swap targets a country -->
+					<h2>{WILDCARD_NAMES[step.action]} on {country(step.country)}!</h2>
+					<p>
+						{nameOf(step.by)} targets {nameOf(step.owner)}’s {country(step.country)}{step.action === 'swap' && step.give
+							? `, offering ${country(step.give)}`
+							: ''}.
+					</p>
+					<p class="muted">A moment for {nameOf(step.owner)} to play Shield, if they hold it.</p>
+					{#each anytimePlayers as id (id)}
+						<button type="button" class="btn btn-primary" onclick={() => onplay(id, 'shield')}>
+							Play Shield{me === null ? ` (${nameOf(id)})` : ''}
+						</button>
+					{/each}
+					{@render pauseTimer(step.deadline, CONFIG.shieldSeconds)}
+				{:else if step.name === 'race'}
+					<!-- Open Season online: everyone races at once -->
+					<h2>Open Season: {country(step.country)}</h2>
+					<p>Everyone: name anyone famous from {country(step.country)} (any category). The first accepted answer wins it.</p>
+					{@render race?.()}
+					{@render pauseTimer(step.deadline, game.settings.answerSeconds)}
 				{:else if step.name === 'choose'}
 					<!-- KnowItAll: choose any category instead of drawing -->
 					<h2>KnowItAll: choose a category</h2>
@@ -360,20 +624,17 @@
 						<p>{current.name} is picking a country.</p>
 					{/if}
 				{:else if step.name === 'name' && !canAct}
-					<h2>{CATEGORY_NAMES[step.category]} from {country(step.country)}</h2>
-					{#if backUpTry}<p class="backup-note">{actor.name} is using Back-Up</p>{/if}
+					{@render answerHeading()}
 					<p>{step.paused ? `${actor.name}’s search is running…` : `${actor.name} is thinking of a name…`}</p>
 					{@render answerTimer()}
 				{:else if step.name === 'name' && name}
-					<h2>{CATEGORY_NAMES[step.category]} from {country(step.country)}</h2>
-					{#if backUpTry}<p class="backup-note">{actor.name}: your Back-Up try</p>{/if}
-					<p class="muted">{CATEGORY_HINTS[step.category]}.</p>
+					{@render answerHeading()}
+					<p class="muted">{catHint(step.category)}.</p>
 					{@render name()}
 					{@render answerTimer()}
 				{:else if step.name === 'name'}
-					<h2>{CATEGORY_NAMES[step.category]} from {country(step.country)}</h2>
-					{#if backUpTry}<p class="backup-note">{actor.name}: your Back-Up try</p>{/if}
-					<p class="muted">{CATEGORY_HINTS[step.category]}.</p>
+					{@render answerHeading()}
+					<p class="muted">{catHint(step.category)}.</p>
 					<form class="name-form" onsubmit={doName}>
 						<label class="visually-hidden" for="person">Name a person</label>
 						<input
@@ -390,12 +651,17 @@
 					{@render answerTimer()}
 				{:else if step.name === 'check'}
 					{#if backUpTry}<p class="backup-note">{actor.name}’s Back-Up try</p>{/if}
+					{#if purpose === 'defend' || purpose === 'revolt' || purpose === 'swap' || purpose === 'race'}
+						<p class="backup-note">
+							{purpose === 'defend' ? 'Revolution: the owner’s answer' : purpose === 'revolt' ? 'Revolution' : purpose === 'swap' ? 'Swap' : 'Open Season'}
+						</p>
+					{/if}
 					{@render check()}
 				{:else if step.name === 'backup'}
 					<!-- 6.4: a short pause after every failed claim, the same for everyone -->
 					<h2>{country(step.country)} is still free</h2>
-					<p class="muted">A moment for anyone holding Back-Up to try it ({CATEGORY_NAMES[step.category]}).</p>
-					{#each backUpPlayers as id (id)}
+					<p class="muted">A moment for anyone holding Back-Up to try it ({catName(step.category)}).</p>
+					{#each anytimePlayers as id (id)}
 						<button type="button" class="btn btn-primary" onclick={() => onplay(id, 'back-up')}>
 							Play Back-Up{me === null ? ` (${nameOf(id)})` : ''}
 						</button>
@@ -411,7 +677,7 @@
 						owner={me === null ? `${handOwner.name}’s wildcards` : 'Your wildcards'}
 						cards={handOwner.hand ?? []}
 						whyNot={whyNot(handOwner.id)}
-						onplay={(card) => onplay(handOwner.id, card)}
+						onplay={(card) => playCard(handOwner.id, card)}
 					/>
 				{/if}
 
@@ -631,6 +897,73 @@
 	/* Paused answer timer: striped, so it's clearly not running. */
 	.turn :global(.timer.paused .timer-fill) {
 		background: repeating-linear-gradient(45deg, #b9b9b9 0 8px, #d6d6d6 8px 16px);
+	}
+	.badge {
+		background: rgb(0 0 0 / 0.25);
+		border-radius: 999px;
+		padding: 4px 12px;
+		font-weight: var(--weight-semibold);
+		font-size: var(--text-sm);
+	}
+	.badge.test {
+		background: #fff;
+		color: var(--color-danger);
+		border: 2px solid var(--color-danger);
+		letter-spacing: 0.08em;
+		font-weight: var(--weight-bold);
+	}
+	.small {
+		font-size: var(--text-sm);
+	}
+	.buttons {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 8px;
+	}
+	.btn-ghost-dark {
+		background: none;
+		border: 2px solid var(--color-line-strong);
+		color: var(--color-ink);
+	}
+	/* Spy: the next cards, tapped in order */
+	.spy-cards {
+		display: flex;
+		gap: 10px;
+	}
+	.spy-card {
+		position: relative;
+		padding: 0;
+		border: 0;
+		background: none;
+		cursor: pointer;
+		border-radius: 10px;
+	}
+	.spy-card img {
+		display: block;
+		width: 84px;
+		height: auto;
+		border-radius: 10px;
+		box-shadow: var(--shadow-card);
+	}
+	.spy-card.placed img {
+		opacity: 0.55;
+	}
+	.spy-card:disabled {
+		cursor: default;
+	}
+	.spy-card:focus-visible {
+		outline: 3px solid var(--color-focus);
+		outline-offset: 2px;
+	}
+	.place {
+		position: absolute;
+		inset: 0;
+		display: grid;
+		place-items: center;
+		font-size: var(--text-2xl);
+		font-weight: var(--weight-bold);
+		color: #000;
+		text-shadow: 0 0 6px #fff;
 	}
 	.backup-note {
 		font-weight: var(--weight-bold);

@@ -7,7 +7,7 @@
 	import Table from '../play/Table.svelte';
 	import SuggestPerson from './SuggestPerson.svelte';
 	import { CATEGORY_HINTS, CONFIG } from '../../../shared/config';
-	import { actingPlayerId, canPlayWildcard, getPlayer, type MapData } from '../../../shared/engine';
+	import { actingPlayerId, canPlayWildcard, getPlayer, type AnswerCategory, type MapData } from '../../../shared/engine';
 	import { playerOfUser, userOfPlayer, type RoomView } from '../../../shared/room';
 	import type { Candidate } from '../../../shared/wikidata';
 
@@ -35,6 +35,7 @@
 	const me = $derived(playerOfUser(room, you) ?? 'watching');
 	const isHost = $derived(room.hostId === you);
 	const country = (code: string) => countryNames[code] ?? code;
+	const hint = (c: AnswerCategory) => (c === 'any' ? 'someone famous' : CATEGORY_HINTS[c].toLowerCase());
 	const nameOfUser = (userId: string) => {
 		const i = room.seats.findIndex((s) => s.userId === userId);
 		return i >= 0 ? getPlayer(game, `p${i + 1}`).name : 'Someone';
@@ -50,13 +51,23 @@
 		// New results (or an error) end the wait; a new turn starts afresh.
 		if (candidates || message) searching = false;
 	});
+	/** Naming now: your answer, or everyone's in an Open Season race. */
+	const naming = $derived(game.step.name === 'name' || game.step.name === 'race');
 	$effect(() => {
-		if (game.step.name !== 'name') {
+		if (!naming) {
 			query = '';
 			searchedFor = '';
 			searching = false;
 		}
 	});
+	function pickPerson(id: string) {
+		send({ t: 'choose', id });
+		// Open Season: after a miss you search afresh, so the old list goes away.
+		if (game.step.name === 'race') {
+			searchedFor = '';
+			query = '';
+		}
+	}
 	function search(event: SubmitEvent) {
 		event.preventDefault();
 		if (query.trim().length < 2) return;
@@ -64,13 +75,20 @@
 		searchedFor = query.trim();
 		send({ t: 'search', query: query.trim() });
 	}
-	const shownCandidates = $derived(candidates && candidates.query === searchedFor && game.step.name === 'name' ? candidates.people : null);
+	// Open Season: whose answers are being checked right now (yours too).
+	const myRaceCheck = $derived(room.racing?.[you] ?? null);
+	const othersChecking = $derived(Object.entries(room.racing ?? {}).filter(([id]) => id !== you));
+	const raceMiss = $derived(
+		game.step.name === 'race' && room.lastResult && !room.lastResult.accepted && room.lastResult.country === game.step.country ? room.lastResult : null,
+	);
+	const shownCandidates = $derived(candidates && candidates.query === searchedFor && naming && !myRaceCheck ? candidates.people : null);
 
 	// ---------- The vote ----------
 	const vote = $derived(room.vote);
 	const answerer = $derived(userOfPlayer(room, actingPlayerId(game)));
-	// The Back-Up pause: a Play button for you if you hold Back-Up and may play it (nobody else sees it).
-	const backUpPlayers = $derived(me !== 'watching' && canPlayWildcard(game, me, 'back-up', map, now) === null ? [me] : []);
+	// The Back-Up or Shield pause: a Play button for you if you hold the card and may play it (nobody else sees it).
+	const anytimeCard = $derived(game.step.name === 'backup' ? 'back-up' : game.step.name === 'shield' ? 'shield' : null);
+	const anytimePlayers = $derived(me !== 'watching' && anytimeCard && canPlayWildcard(game, me, anytimeCard, map, now) === null ? [me] : []);
 	const iVote = $derived(!!vote && vote.voters.includes(you) && !(you in vote.votes));
 	const voteFraction = $derived(vote ? Math.max(0, Math.min(1, (vote.deadline - now) / (CONFIG.voteSeconds * 1000))) : 0);
 	const voteSecondsLeft = $derived(vote ? Math.max(0, Math.ceil((vote.deadline - now) / 1000)) : 0);
@@ -90,7 +108,9 @@
 		return result.accepted ? `✅ ${result.reason}` : `❌ ${result.person}: ${result.reason}`;
 	});
 	const suggestPrefill = $derived(
-		room.lastResult && !room.lastResult.accepted ? { name: room.lastResult.person, country: room.lastResult.country, category: room.lastResult.category } : null,
+		room.lastResult && !room.lastResult.accepted && room.lastResult.category !== 'any'
+			? { name: room.lastResult.person, country: room.lastResult.country, category: room.lastResult.category }
+			: null,
 	);
 </script>
 
@@ -106,9 +126,11 @@
 	ondraw={() => send({ t: 'draw' })}
 	onpick={(country) => send({ t: 'pick', country })}
 	onname={(person) => send({ t: 'name', person })}
-	onplay={(_, wildcard) => send({ t: 'play', wildcard })}
+	onplay={(_, wildcard, choices) => send({ t: 'play', wildcard, country: choices?.country, give: choices?.give, category: choices?.category })}
+	onarrange={(order) => send({ t: 'arrange', order })}
 	oncategory={(category) => send({ t: 'category', category })}
-	{backUpPlayers}
+	{anytimePlayers}
+	race={me !== 'watching' ? raceSearch : undefined}
 	name={game.step.name === 'name' && game.step.category !== 'friends-family' ? searchName : undefined}
 >
 	{#snippet actions()}
@@ -126,7 +148,7 @@
 					{#if room.check.image}<img src={room.check.image} alt="" width="64" height="64" />{/if}
 					<div>
 						<h2>{room.check.label}</h2>
-						<p>🔎 Checking on Wikidata: {CATEGORY_HINTS[step.category].toLowerCase()} from {country(step.country)}?</p>
+						<p>🔎 Checking on Wikidata: {hint(step.category)} from {country(step.country)}?</p>
 					</div>
 				</div>
 			{:else if vote}
@@ -138,7 +160,7 @@
 					<p class="reason">{vote.reason}</p>
 					<p class="muted">
 						Is {step.person}
-						{CATEGORY_HINTS[step.category].toLowerCase()} from {country(step.country)}?
+						{hint(step.category)} from {country(step.country)}?
 						{#if vote.voters.length === 1}
 							{nameOfUser(vote.voters[0])} decides.
 						{:else}
@@ -183,6 +205,21 @@
 	{/snippet}
 </Table>
 
+<!-- Open Season online: everyone searches at once; one answer each is checked at a time. -->
+{#snippet raceSearch()}
+	{#if myRaceCheck}
+		<p>🔎 Checking <b>{myRaceCheck}</b>…</p>
+	{:else}
+		{@render searchName()}
+	{/if}
+	{#if raceMiss}
+		<p class="muted">❌ {raceMiss.person}: {raceMiss.reason}</p>
+	{/if}
+	{#if othersChecking.length > 0}
+		<p class="muted small">Being checked: {othersChecking.map(([id, label]) => `${label} (${nameOfUser(id)})`).join(', ')}</p>
+	{/if}
+{/snippet}
+
 <!-- Naming (not Friends & Family): type a name, search, pick the right person. -->
 {#snippet searchName()}
 	<form class="name-form search" onsubmit={search}>
@@ -198,7 +235,7 @@
 			<ul class="candidates">
 				{#each shownCandidates as person (person.id)}
 					<li>
-						<button type="button" class="candidate" onclick={() => send({ t: 'choose', id: person.id })}>
+						<button type="button" class="candidate" onclick={() => pickPerson(person.id)}>
 							{#if person.image}
 								<img src={person.image} alt="" width="48" height="48" loading="lazy" />
 							{:else}

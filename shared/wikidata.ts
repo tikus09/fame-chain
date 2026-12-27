@@ -386,3 +386,20 @@ export function wikipediaSearchUrl(query: string, limit = 20): string {
 		})
 	);
 }
+
+/**
+ * Judges a pick in any category (Revolution, Open Season, 6.4): the person must
+ * be from the country and fit at least one category that can be checked (Athletes,
+ * History & Science, Celebrities), or be a fictional character from it.
+ */
+export function judgeAny(facts: PersonFacts, country: string, countryNames: Record<string, string>): Verdict {
+	if (facts.kind === 'fictional') return judge(facts, country, 'fictional', countryNames);
+	const verdicts = (['athletes', 'history-science', 'celebrities'] as const).map((c) => judge(facts, country, c, countryNames));
+	const accepted = verdicts.find((v) => v.decided && v.accepted);
+	if (accepted) return accepted;
+	const undecided = verdicts.find((v) => !v.decided);
+	if (undecided) return undecided;
+	const reasons = [...new Set(verdicts.map((v) => v.reason))];
+	if (reasons.length === 1) return verdicts[0];
+	return { decided: true, accepted: false, reason: `Not an athlete, historical figure, scientist or celebrity (${facts.occupations.map((o) => o.label).slice(0, 4).join(', ') || 'no known job'})` };
+}
