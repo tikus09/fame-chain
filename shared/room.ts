@@ -24,6 +24,9 @@ import {
 	currentPlayerId,
 	pauseAnswer,
 	playWildcard,
+	buy,
+	makeOffer,
+	respondOffer,
 	resumeAnswer,
 	DEFAULT_SETTINGS,
 	draw,
@@ -41,6 +44,8 @@ import {
 	type Settings,
 	type AnswerCategory,
 	type WildcardChoices,
+	type DealKind,
+	type ShopItemId,
 } from './engine';
 
 // ---------------------------------------------------------------------------
@@ -146,7 +151,13 @@ export type Intent =
 	/** Spy: put the cards back in this order. */
 	| { t: 'arrange'; order: number[] }
 	/** KnowItAll: the category you choose. */
-	| { t: 'category'; category: Category };
+	| { t: 'category'; category: Category }
+	/** 9.6: buy something in the shop. */
+	| { t: 'buy'; item: ShopItemId }
+	/** 4.8: offer a blocking neighbour Fame for a Passage or a Buy-out. */
+	| { t: 'offer'; kind: DealKind; to: string; fame: number; country?: string }
+	/** 4.8: accept or refuse the offer made to you. */
+	| { t: 'respond'; accept: boolean };
 
 export interface RoomOutcome {
 	room: RoomState;
@@ -551,7 +562,7 @@ export function nextAlarm(room: RoomState): number | null {
 	const times: number[] = [];
 	if (!game.timeUp) times.push(game.endsAt);
 	if (game.step.name === 'name') times.push(game.step.paused ? game.step.paused.resumeBy : game.step.deadline);
-	if (game.step.name === 'backup' || game.step.name === 'shield' || game.step.name === 'race') times.push(game.step.deadline);
+	if (game.step.name === 'backup' || game.step.name === 'shield' || game.step.name === 'race' || game.step.name === 'offer') times.push(game.step.deadline);
 	for (const c of Object.values(room.races ?? {})) times.push(c.deadline);
 	if (room.check) times.push(room.check.deadline);
 	if (room.vote) times.push(room.vote.deadline);
@@ -584,6 +595,7 @@ export function act(room: RoomState, userId: string, intent: Intent, ctx: Ctx): 
 					country: typeof intent.country === 'string' ? intent.country : undefined,
 					give: typeof intent.give === 'string' ? intent.give : undefined,
 					category: typeof intent.category === 'string' ? intent.category : undefined,
+					player: typeof intent.player === 'string' ? intent.player : undefined,
 					// Online, Open Season is a race: everyone answers at once.
 					together: true,
 				}),
@@ -596,6 +608,24 @@ export function act(room: RoomState, userId: string, intent: Intent, ctx: Ctx): 
 			return wildcardAction(moved, userId, ctx, (game, playerId) => chooseCategory(game, playerId, intent.category, ctx));
 		case 'vote':
 			return castVote(moved, userId, intent.accept, ctx);
+		case 'buy':
+			return wildcardAction(moved, userId, ctx, (game, playerId) => buy(game, playerId, intent.item, ctx));
+		case 'offer':
+			return wildcardAction(moved, userId, ctx, (game, playerId) =>
+				makeOffer(
+					game,
+					playerId,
+					{
+						kind: intent.kind,
+						to: String(intent.to),
+						fame: Number(intent.fame),
+						...(typeof intent.country === 'string' ? { country: intent.country } : {}),
+					},
+					ctx,
+				),
+			);
+		case 'respond':
+			return wildcardAction(moved, userId, ctx, (game, playerId) => respondOffer(game, playerId, intent.accept === true, ctx));
 		case 'draw':
 		case 'pick':
 		case 'name':
@@ -627,7 +657,10 @@ function gameAction(room: RoomState, userId: string, intent: Extract<Intent, { t
 
 // ---------------------------------------------------------------------------
 
-/** Playing a wildcard or choosing KnowItAll's category: any seated player (Back-Up is played on others' turns). */
+/**
+ * Playing a wildcard, choosing KnowItAll's category, shopping, offers and answering
+ * them: any seated player (Back-Up is played on others' turns; an offer is answered by the neighbour).
+ */
 function wildcardAction(room: RoomState, userId: string, ctx: Ctx, run: (game: GameState, playerId: string) => Outcome): RoomOutcome {
 	if (room.phase !== 'playing' || !room.game) return fail(room, 'No game is being played.');
 	const playerId = playerOfUser(room, userId);

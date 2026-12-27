@@ -126,9 +126,13 @@
 	ondraw={() => send({ t: 'draw' })}
 	onpick={(country) => send({ t: 'pick', country })}
 	onname={(person) => send({ t: 'name', person })}
-	onplay={(_, wildcard, choices) => send({ t: 'play', wildcard, country: choices?.country, give: choices?.give, category: choices?.category })}
+	onplay={(_, wildcard, choices) =>
+		send({ t: 'play', wildcard, country: choices?.country, give: choices?.give, category: choices?.category, player: choices?.player })}
 	onarrange={(order) => send({ t: 'arrange', order })}
 	oncategory={(category) => send({ t: 'category', category })}
+	onbuy={(item) => send({ t: 'buy', item })}
+	onoffer={(offer) => send({ t: 'offer', ...offer })}
+	onrespond={(_, accept) => send({ t: 'respond', accept })}
 	{anytimePlayers}
 	race={me !== 'watching' ? raceSearch : undefined}
 	name={game.step.name === 'name' && game.step.category !== 'friends-family' ? searchName : undefined}

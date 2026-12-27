@@ -474,7 +474,7 @@ describe('4.2–4.4 picking a country', () => {
 		s = claimTurn(s, 'A', 'P2'); // Ben takes A: Anna is boxed in
 		expect(claimableCountries(s, anna, MAP)).toEqual([]);
 		s = ok(draw(s, anna, ctx()));
-		expect(s.log.at(-2)).toMatchObject({ type: 'boxed-in', player: anna });
+		expect(s.log.findLast((e) => e.type === 'boxed-in')).toMatchObject({ type: 'boxed-in', player: anna });
 		expect(currentPlayerId(s)).not.toBe(anna);
 		expect(getPlayer(s, anna).turnsTaken).toBe(2);
 	});
@@ -667,10 +667,10 @@ describe('stubs for later phases', () => {
 		expect(playWildcard(s, anna, 'navy', ctx()).error?.message).toMatch(/don’t have/);
 	});
 
-	it('Fame, the shop and alliances answer "not yet" (Phase 7)', () => {
+	it('alliances answer "not yet" (Phase 7c); everyone starts with no Fame', () => {
 		const s = newGame();
 		const id = currentPlayerId(s);
-		expect(buy(s, id, { kind: 're-roll' }, ctx()).error?.code).toBe('not-implemented');
+		expect(buy(s, id, 're-roll', ctx()).error?.code).toBe('cannot-buy');
 		expect(offerAlliance(s, id, s.turnOrder[1], ctx()).error?.code).toBe('not-implemented');
 		expect(s.players.every((p) => p.fame === 0)).toBe(true);
 	});

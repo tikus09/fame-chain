@@ -112,7 +112,7 @@
 		{#if CONFIG.testModeAvailable}
 			<label class="check">
 				<input type="checkbox" bind:checked={settings.testMode} />
-				<span>Test mode <small class="muted">(everyone starts with one of each wildcard; not a real game)</small></span>
+				<span>Test mode <small class="muted">(everyone starts with one of each wildcard and {CONFIG.testModeFame} Fame, no peace period; not a real game)</small></span>
 			</label>
 		{/if}
 	</fieldset>

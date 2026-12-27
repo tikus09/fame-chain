@@ -15,6 +15,11 @@
 //          category card their turn passes with no claim.
 //   - 5.3: until the owner provides the starred countries and continents, every
 //          country is worth 1 point (see STARRED_COUNTRIES / CONTINENT_OF in config).
+//   - Phase 7a (section 9 and 4.8): Fame is collected when a turn starts. Passage goes
+//          "through the neighbour's block" for 2 of your turns (each accepted offer adds 2);
+//          offers only when boxed in, before drawing, at most 3 per turn, 20 s to answer.
+//          Re-roll once per turn (always a different category); Extra time once per answer.
+//          Embargo: the target skips their next Fame collection. Test mode: no peace period.
 import {
 	CATEGORIES,
 	CONFIG,
@@ -75,8 +80,16 @@ export interface Player {
 	names: string[];
 	/** Turns finished, for the peace period (7.1). */
 	turnsTaken: number;
-	/** Fame (section 9), Phase 7. Always 0 for now. */
+	/** Fame (section 9): Slow-paced and Infinite only. */
 	fame: number;
+	/** 9.2: attacks won since this player's last turn (Phase 7b). */
+	attacksWon?: number;
+	/** 9.2: defences won since this player's last turn (Phase 7b). */
+	defencesWon?: number;
+	/** Embargo (6.4): no Fame at this player's next collection. */
+	embargoed?: boolean;
+	/** 9.7: this player lost all their countries: extra Fame on their next turn. */
+	lostAll?: boolean;
 }
 
 export type Card = { kind: 'category'; category: Category } | { kind: 'wildcard'; wildcard: WildcardId };
@@ -144,6 +157,8 @@ export type Step =
 	| { name: 'shield'; action: 'revolution' | 'swap'; by: string; owner: string; country: string; give?: string; deadline: number }
 	/** Open Season online (6.4): everyone races to name a person from this country, any category. */
 	| { name: 'race'; country: string; deadline: number }
+	/** Passage or Buy-out (4.8): the boxed-in player's offer waits for the neighbour to accept or refuse. */
+	| { name: 'offer'; kind: DealKind; from: string; to: string; fame: number; country?: string; deadline: number }
 	| { name: 'over' };
 
 /** What the wildcard played this turn changes (6.2 "Changes your turn"). Reset every turn. */
@@ -154,9 +169,29 @@ export interface TurnEffects {
 	anywhere: boolean;
 	/** Claims still to make this turn: 1, or 2 with Double Trouble. */
 	claimsLeft: number;
+	/** 9.6 Re-roll: already bought this turn (once per turn). */
+	reRolled?: boolean;
+	/** 9.6 Extra time: bought for the current (or coming) answer (once per answer). */
+	extraTime?: boolean;
+	/** 4.8: Passage and Buy-out offers made this turn (at most CONFIG.maxOffersPerTurn). */
+	offers?: number;
 }
 
-export const NEW_TURN: TurnEffects = { played: null, anywhere: false, claimsLeft: 1 };
+export const NEW_TURN: TurnEffects = { played: null, anywhere: false, claimsLeft: 1, reRolled: false, extraTime: false, offers: 0 };
+
+/** 4.8: Passage (cross a neighbour's countries) or Buy-out (buy one of their countries). */
+export type DealKind = 'passage' | 'buyout';
+
+/** 9.6: what the shop sells in Phase 7a. Army upgrades and defences (9.3, 9.5) come with attacks (Phase 7b). */
+export const SHOP_ITEMS = ['wildcard', 're-roll', 'extra-time'] as const;
+export type ShopItemId = (typeof SHOP_ITEMS)[number];
+
+/** 4.8 Passage: `player` may cross `through`'s countries for `turnsLeft` more of their own turns (this one included). */
+export interface Passage {
+	player: string;
+	through: string;
+	turnsLeft: number;
+}
 
 export type GameEvent =
 	| { type: 'turn'; player: string; at: number }
@@ -184,6 +219,14 @@ export type GameEvent =
 	| { type: 'claimed'; player: string; country: string; person: string; category: AnswerCategory; at: number }
 	| { type: 'failed'; player: string; country: string; reason: 'rejected' | 'time'; person?: string; at: number }
 	| { type: 'time-up'; at: number }
+	/** 9.2: Fame collected at the start of a turn (0 when embargoed). */
+	| { type: 'fame'; player: string; amount: number; embargoed?: boolean; at: number }
+	/** 9.6: bought in the shop. A bought wildcard is secret (2.6): only its owner sees which. */
+	| { type: 'bought'; player: string; item: ShopItemId; cost: number; wildcard?: WildcardId; category?: Category; at: number }
+	/** 4.8: a Passage or Buy-out offer to a neighbour. */
+	| { type: 'offered'; kind: DealKind; player: string; to: string; fame: number; country?: string; at: number }
+	/** 4.8: the neighbour's answer (no answer in time counts as a refusal). */
+	| { type: 'deal'; kind: DealKind; player: string; to: string; fame: number; country?: string; accepted: boolean; timedOut?: boolean; at: number }
 	| { type: 'game-over'; winners: string[]; at: number };
 
 export interface Standing {
@@ -219,6 +262,8 @@ export interface GameState {
 	upcoming: Card[];
 	/** Fortress (6.4): protected country → its owner and how many of the owner's turns until it ends. */
 	fortresses: Record<string, { owner: string; roundsLeft: number }>;
+	/** 4.8: active Passages (Slow-paced and Infinite). */
+	passages?: Passage[];
 	/** Sabotage (6.4): the next turn of `target` uses this country and category. */
 	sabotage: { by: string; target: string; country: string; category: Category } | null;
 	/** Country code → owner's player id. Free countries aren't listed. */
@@ -267,9 +312,16 @@ export function viewFor(state: GameState, viewer: string | null): GameView {
 	return {
 		...state,
 		players: state.players.map((p) => ({ ...p, hand: p.id === viewer ? p.hand : null, handSize: p.hand.length })),
-		log: state.log.map((e) =>
-			e.type === 'drew' && e.card.kind === 'wildcard' && e.player !== viewer ? { ...e, card: { kind: 'wildcard', wildcard: null } } : e,
-		),
+		log: state.log.map((e): GameEventView => {
+			if ('player' in e && e.player === viewer) return e;
+			if (e.type === 'drew' && e.card.kind === 'wildcard') return { ...e, card: { kind: 'wildcard', wildcard: null } };
+			// A wildcard bought in the shop is secret too.
+			if (e.type === 'bought' && e.wildcard) {
+				const { wildcard: _, ...rest } = e;
+				return rest;
+			}
+			return e;
+		}),
 		// The cards to come are secret (Spy): nobody is sent them, except the spy their 3 cards.
 		upcoming: [],
 		step: state.step.name === 'spy' && currentPlayerId(state) !== viewer ? { name: 'spy', cards: [] } : state.step,
@@ -286,6 +338,8 @@ export type ErrorCode =
 	| 'name-used'
 	| 'cannot-play'
 	| 'peace-period'
+	| 'cannot-buy'
+	| 'cannot-offer'
 	| 'not-implemented';
 
 /** What every action returns: the new state, and an error if the action wasn't allowed. */
@@ -344,15 +398,16 @@ export function createGame(
 	const settingsError = settingsProblem(settings);
 	if (settingsError) return invalid(settingsError);
 
+	const testMode = !!settings.testMode && CONFIG.testModeAvailable;
 	const seated: Player[] = players.map((p, i) => ({
 		id: `p${i + 1}`,
 		name: names[i],
 		colour: p.colour,
-		// Test mode: everyone starts with one of each wildcard that can be played so far.
-		hand: settings.testMode && CONFIG.testModeAvailable ? [...PLAYABLE_WILDCARDS] : [],
+		// Test mode: everyone starts with one of each wildcard that can be played so far, and some Fame.
+		hand: testMode ? PLAYABLE_WILDCARDS.filter((w) => fameOn(settings) || !FAME_WILDCARDS.includes(w)) : [],
 		names: [],
 		turnsTaken: 0,
-		fame: 0,
+		fame: testMode && fameOn(settings) ? CONFIG.testModeFame : 0,
 	}));
 	const turnOrder = shuffle(
 		seated.map((p) => p.id),
@@ -370,6 +425,7 @@ export function createGame(
 			direction: 1,
 			upcoming: [],
 			fortresses: {},
+			passages: [],
 			sabotage: null,
 			owners: {},
 			usedNames: {},
@@ -414,7 +470,7 @@ export function actingPlayerId(state: Pick<GameState, 'turnOrder' | 'turnIndex' 
  * With free placement on (section 10), or Passport played this turn (6.4), any free country.
  */
 export function claimableCountries(
-	state: Pick<GameState, 'owners' | 'settings'> & Partial<Pick<GameState, 'turnEffects' | 'turnOrder' | 'turnIndex'>>,
+	state: Pick<GameState, 'owners' | 'settings'> & Partial<Pick<GameState, 'turnEffects' | 'turnOrder' | 'turnIndex' | 'passages'>>,
 	playerId: string,
 	map: MapData,
 ): string[] {
@@ -422,9 +478,113 @@ export function claimableCountries(
 	const mine = countriesOf(state, playerId);
 	const passport = !!state.turnEffects?.anywhere && !!state.turnOrder && state.turnOrder[state.turnIndex ?? 0] === playerId;
 	if (state.settings.freePlacement || passport || mine.length === 0) return map.codes.filter(isFree);
+	// 4.8 Passage: the countries of a neighbour you have a Passage through, connected
+	// to yours, count as yours for "next to" (the owner's decision: through their block).
+	const through = new Set((state.passages ?? []).filter((p) => p.player === playerId && p.turnsLeft > 0).map((p) => p.through));
+	const reach = new Set(mine);
+	if (through.size > 0) {
+		const queue = [...mine];
+		while (queue.length > 0) {
+			const code = queue.pop()!;
+			for (const n of map.neighbours[code] ?? []) {
+				if (!reach.has(n) && through.has(state.owners[n])) {
+					reach.add(n);
+					queue.push(n);
+				}
+			}
+		}
+	}
 	const out = new Set<string>();
-	for (const code of mine) for (const n of map.neighbours[code] ?? []) if (isFree(n)) out.add(n);
+	for (const code of reach) for (const n of map.neighbours[code] ?? []) if (isFree(n)) out.add(n);
 	return [...out];
+}
+
+/**
+ * 4.8 Boxed in: you own countries, but none of the countries next to yours is free
+ * (Passages don't count: you can still buy more turns). Never with free placement.
+ */
+export function isBoxedIn(state: Pick<GameState, 'owners' | 'settings'>, playerId: string, map: MapData): boolean {
+	if (state.settings.freePlacement) return false;
+	const mine = countriesOf(state, playerId);
+	return mine.length > 0 && claimableCountries({ owners: state.owners, settings: state.settings }, playerId, map).length === 0;
+}
+
+/** 4.8: the players blocking you (owning a country next to yours), with their countries that touch yours (for Buy-out). */
+export function blockingNeighbours(state: Pick<GameState, 'owners'>, playerId: string, map: MapData): { player: string; countries: string[] }[] {
+	const touching = new Map<string, Set<string>>();
+	for (const code of countriesOf(state, playerId)) {
+		for (const n of map.neighbours[code] ?? []) {
+			const owner = state.owners[n];
+			if (owner && owner !== playerId) {
+				if (!touching.has(owner)) touching.set(owner, new Set());
+				touching.get(owner)!.add(n);
+			}
+		}
+	}
+	return [...touching].map(([player, countries]) => ({ player, countries: [...countries].sort() }));
+}
+
+/** Section 9: Fame and the shop are only in Slow-paced and Infinite. */
+export const fameOn = (settings: Pick<Settings, 'mode'>): boolean => CONFIG.fameModes.includes(settings.mode);
+
+/** 5.3 and 9.2: the bonus for each whole continent owned (none until the owner provides the continents). */
+export function continentBonus(owned: readonly string[], continentOf: Readonly<Record<string, Continent>> = CONTINENT_OF): number {
+	const mine = new Set(owned);
+	let bonus = 0;
+	for (const continent of Object.keys(CONFIG.continentBonus) as Continent[]) {
+		const members = Object.keys(continentOf).filter((code) => continentOf[code] === continent);
+		if (members.length > 0 && members.every((code) => mine.has(code))) bonus += CONFIG.continentBonus[continent];
+	}
+	return bonus;
+}
+
+/** 9.2 and 9.7: what a player would collect at the start of their turn, line by line. */
+export interface FameIncome {
+	countries: number;
+	chain: number;
+	continents: number;
+	attacks: number;
+	defences: number;
+	/** 9.7: they lost all their countries. */
+	lostAll: number;
+	total: number;
+	/** Embargo: they get nothing this time. */
+	embargoed: boolean;
+}
+
+export function fameIncome(
+	state: Pick<GameState, 'owners'> & { players: Pick<Player, 'id' | 'attacksWon' | 'defencesWon' | 'embargoed' | 'lostAll'>[] },
+	playerId: string,
+	map: MapData,
+): FameIncome {
+	const p = state.players.find((x) => x.id === playerId);
+	const owned = countriesOf(state, playerId);
+	const rates = CONFIG.fameIncome;
+	const lines = {
+		countries: owned.length * rates.perCountry,
+		chain: largestChain(owned, map) * rates.perChainCountry,
+		continents: continentBonus(owned),
+		attacks: (p?.attacksWon ?? 0) * rates.perAttackWon,
+		defences: (p?.defencesWon ?? 0) * rates.perDefenceWon,
+		lostAll: p?.lostAll ? CONFIG.lostAllFame : 0,
+	};
+	const sum = Object.values(lines).reduce((a, b) => a + b, 0);
+	const embargoed = !!p?.embargoed;
+	return { ...lines, total: embargoed ? 0 : sum, embargoed };
+}
+
+/** 9.2: the player whose turn starts collects their Fame (Embargo: nothing this time). */
+function collectFame(state: GameState, playerId: string, ctx: Ctx): GameState {
+	if (!fameOn(state.settings)) return state;
+	const income = fameIncome(state, playerId, ctx.map);
+	const players = state.players.map((p) =>
+		p.id === playerId ? { ...p, fame: p.fame + income.total, attacksWon: 0, defencesWon: 0, embargoed: false, lostAll: false } : p,
+	);
+	const log =
+		income.total > 0 || income.embargoed
+			? [...state.log, { type: 'fame' as const, player: playerId, amount: income.total, ...(income.embargoed ? { embargoed: true } : {}), at: ctx.now }]
+			: state.log;
+	return { ...state, players, log };
 }
 
 /** 4.7: the size of a player's largest group of connected countries. */
@@ -462,13 +622,8 @@ export function empireScore(
 	continentOf: Readonly<Record<string, Continent>> = CONTINENT_OF,
 ): number {
 	const stars = new Set(starred);
-	let score = owned.reduce((sum, code) => sum + (stars.has(code) ? CONFIG.starredPoints : 1), 0);
-	const mine = new Set(owned);
-	for (const continent of Object.keys(CONFIG.continentBonus) as Continent[]) {
-		const members = Object.keys(continentOf).filter((code) => continentOf[code] === continent);
-		if (members.length > 0 && members.every((code) => mine.has(code))) score += CONFIG.continentBonus[continent];
-	}
-	return score;
+	const score = owned.reduce((sum, code) => sum + (stars.has(code) ? CONFIG.starredPoints : 1), 0);
+	return score + continentBonus(owned, continentOf);
 }
 
 /** 5.3–5.5: standings, best first; the winners are everyone tied at the top on score and then chain. */
@@ -483,8 +638,9 @@ export function computeResult(state: GameState, map: MapData): GameResult {
 	return { winners, standings };
 }
 
-/** 7.1: attacks are allowed once every player has had 4 turns. */
-export function peaceIsOver(state: GameState): boolean {
+/** 7.1: attacks are allowed once every player has had 4 turns. Test mode has no peace period. */
+export function peaceIsOver(state: Pick<GameState, 'settings'> & { players: Pick<Player, 'turnsTaken'>[] }): boolean {
+	if (state.settings.testMode && CONFIG.testModeAvailable) return true;
 	return state.players.every((p) => p.turnsTaken >= CONFIG.peaceTurnsPerPlayer);
 }
 
@@ -562,6 +718,8 @@ export function tick(state: GameState, ctx: Ctx): GameState {
 	if (next.step.name === 'race' && ctx.now >= next.step.deadline) {
 		next = endTurn({ ...next, log: [...next.log, { type: 'race-over', country: next.step.country, at: next.step.deadline }] }, ctx);
 	}
+	// Passage or Buy-out: no answer in time counts as a refusal.
+	if (next.step.name === 'offer' && ctx.now >= next.step.deadline) next = settleOffer(next, false, next.step.deadline, true);
 	return next;
 }
 
@@ -575,7 +733,11 @@ export function nextPlayerId(state: Pick<GameState, 'turnOrder' | 'turnIndex' | 
 function endTurn(state: GameState, ctx: Ctx): GameState {
 	const id = currentPlayerId(state);
 	const players = state.players.map((p) => (p.id === id ? { ...p, turnsTaken: p.turnsTaken + 1 } : p));
-	let next: GameState = { ...state, players, turnEffects: { ...NEW_TURN } };
+	// 4.8: a Passage lasts a number of its holder's turns.
+	const passages = (state.passages ?? [])
+		.map((p) => (p.player === id ? { ...p, turnsLeft: p.turnsLeft - 1 } : p))
+		.filter((p) => p.turnsLeft > 0);
+	let next: GameState = { ...state, players, passages, turnEffects: { ...NEW_TURN } };
 	if (next.timeUp) {
 		const result = computeResult(next, ctx.map);
 		return {
@@ -602,6 +764,8 @@ function endTurn(state: GameState, ctx: Ctx): GameState {
 		fortresses,
 		log: [...next.log, { type: 'turn', player: nextId, at: ctx.now }],
 	};
+	// 9.1 step 1: collect Fame.
+	next = collectFame(next, nextId, ctx);
 	// Sabotage: this turn uses the chosen country and category, if it's still a legal pick.
 	const sabotage = next.sabotage;
 	if (sabotage && sabotage.target === nextId) {
@@ -626,7 +790,9 @@ const useClaim = (state: GameState): GameState => ({
 
 /** After a claim: draw again if a claim is left (Double Trouble), otherwise the turn ends. */
 function continueTurn(state: GameState, ctx: Ctx): GameState {
-	return state.turnEffects.claimsLeft > 0 ? { ...state, step: { name: 'draw' } } : endTurn(state, ctx);
+	// Extra time (9.6) was for the answer just given; the next one needs its own.
+	if (state.turnEffects.claimsLeft > 0) return { ...state, step: { name: 'draw' }, turnEffects: { ...state.turnEffects, extraTime: false } };
+	return endTurn(state, ctx);
 }
 
 /** A successful claim. A Back-Up try doesn't use up the turn player's claims. */
@@ -649,13 +815,23 @@ function takeCard(state: GameState, rng: () => number): { state: GameState; card
 	return { state, card: drawCard(state.settings, rng) };
 }
 
-/** Gives a country to a player (a fortress on it ends: it protected the old owner). */
+/**
+ * Gives a country to a player (a fortress on it ends: it protected the old owner).
+ * 9.7: a player who loses their last country is marked, for the extra Fame on their
+ * next turn; gaining a country again clears it.
+ */
 function setOwner(state: GameState, country: string, owner: string | null): GameState {
+	const before = state.owners[country];
 	const owners = { ...state.owners };
 	if (owner) owners[country] = owner;
 	else delete owners[country];
 	const { [country]: _, ...fortresses } = state.fortresses;
-	return { ...state, owners, fortresses };
+	const lostAll = before && before !== owner && !Object.values(owners).includes(before) ? before : null;
+	const players =
+		lostAll || owner
+			? state.players.map((p) => (p.id === lostAll ? { ...p, lostAll: true } : p.id === owner && p.lostAll ? { ...p, lostAll: false } : p))
+			: state.players;
+	return { ...state, owners, fortresses, players };
 }
 
 /**
@@ -840,7 +1016,13 @@ export function pick(state: GameState, playerId: string, country: string, ctx: C
 		state: {
 			...next,
 			lastFailed: null,
-			step: { name: 'name', category: next.step.category, country, deadline: ctx.now + next.settings.answerSeconds * 1000 },
+			step: {
+				name: 'name',
+				category: next.step.category,
+				country,
+				// Extra time (9.6) bought before picking.
+				deadline: ctx.now + (next.settings.answerSeconds + (next.turnEffects.extraTime ? CONFIG.extraTimeSeconds : 0)) * 1000,
+			},
 			log: [...next.log, { type: 'picked', player: playerId, country, at: ctx.now }],
 		},
 	};
@@ -973,7 +1155,12 @@ export const PLAYABLE_WILDCARDS: readonly WildcardId[] = [
 	'spy',
 	'reverse',
 	'shield',
+	'jackpot',
+	'embargo',
 ];
+
+/** 6.4: the wildcards that only exist in Slow-paced and Infinite (they need Fame). */
+export const FAME_WILDCARDS: readonly WildcardId[] = ['jackpot', 'embargo'];
 
 /** Played at the start of your own turn, before drawing (6.1); everything except the Anytime cards. */
 const START_OF_TURN: readonly WildcardId[] = PLAYABLE_WILDCARDS.filter((w) => w !== 'back-up' && w !== 'shield');
@@ -982,14 +1169,15 @@ type WildcardView = Pick<
 	GameState,
 	'step' | 'turnOrder' | 'turnIndex' | 'turnEffects' | 'owners' | 'settings' | 'direction' | 'fortresses'
 > & {
-	players: { id: string; hand: WildcardId[] | null; turnsTaken: number }[];
+	players: { id: string; hand: WildcardId[] | null; turnsTaken: number; embargoed?: boolean }[];
 };
 
-/** What a played card may target: the countries (and, for Swap, your country to give; for Sabotage, the categories). */
+/** What a played card may target: the countries (and, for Swap, your country to give; for Sabotage, the categories; for Embargo, the players). */
 export interface WildcardTargets {
 	countries?: string[];
 	give?: string[];
 	categories?: Category[];
+	players?: string[];
 }
 
 /** The choices that go with playing a card (Fortress, Revolution, Swap, Sabotage), checked by playWildcard. */
@@ -997,6 +1185,8 @@ export interface WildcardChoices {
 	country?: string;
 	give?: string;
 	category?: Category;
+	/** Embargo: the player who gets no Fame next round. */
+	player?: string;
 	/** Open Season: everyone answers at once (online) instead of one after another (one screen). */
 	together?: boolean;
 }
@@ -1020,12 +1210,13 @@ export function wildcardTargets(state: WildcardView, playerId: string, wildcard:
 				categories: CATEGORIES.filter((c) => c !== 'friends-family' || state.settings.friendsFamily),
 			};
 		}
+		case 'embargo':
+			// Another player who isn't already under an Embargo.
+			return { players: state.players.filter((p) => p.id !== playerId && !p.embargoed).map((p) => p.id) };
 		default:
 			return {};
 	}
 }
-
-const peaceOver = (state: Pick<WildcardView, 'players'>) => state.players.every((p) => p.turnsTaken >= CONFIG.peaceTurnsPerPlayer);
 
 /**
  * Can `playerId` play this wildcard right now (6.1–6.4)? Null if yes, otherwise
@@ -1036,6 +1227,7 @@ export function canPlayWildcard(state: WildcardView, playerId: string, wildcard:
 	const hand = state.players.find((p) => p.id === playerId)?.hand;
 	if (!hand?.includes(wildcard)) return 'You don’t have that wildcard.';
 	if (!PLAYABLE_WILDCARDS.includes(wildcard)) return 'This wildcard can’t be played yet: it comes in a later phase.';
+	if (FAME_WILDCARDS.includes(wildcard) && !fameOn(state.settings)) return 'This wildcard is only for Slow-paced and Infinite (it needs Fame).';
 
 	// Back-Up (Anytime): right after another player fails to claim a country.
 	if (wildcard === 'back-up') {
@@ -1071,7 +1263,7 @@ export function canPlayWildcard(state: WildcardView, playerId: string, wildcard:
 		case 'revolution':
 		case 'swap':
 			// 7.1: nothing is taken from another player during the peace period.
-			if (!peaceOver(state)) return `Not during the peace period: every player needs ${CONFIG.peaceTurnsPerPlayer} turns first.`;
+			if (!peaceIsOver(state)) return `Not during the peace period: every player needs ${CONFIG.peaceTurnsPerPlayer} turns first.`;
 			if (wildcard === 'swap' && !targets.give?.length) return 'You need a country of your own to trade.';
 			return targets.countries?.length ? null : 'No other player has a country you can target (Fortress protects some).';
 		case 'fortress':
@@ -1080,7 +1272,10 @@ export function canPlayWildcard(state: WildcardView, playerId: string, wildcard:
 			return targets.countries?.length ? null : 'The next player has no free country they could claim.';
 		case 'spy':
 		case 'reverse':
+		case 'jackpot':
 			return null;
+		case 'embargo':
+			return targets.players?.length ? null : 'Every other player is already under an Embargo.';
 		default:
 			return 'This wildcard can’t be played now.';
 	}
@@ -1104,6 +1299,8 @@ export function canPlayWildcard(state: WildcardView, playerId: string, wildcard:
  * - Spy: look at the next 3 cards and put them back in any order (arrangeSpy). Then play normally.
  * - Reverse: turn order changes direction. Then play normally.
  * - Shield: cancels a Revolution or Swap on your country during the Shield pause; the other card is used up.
+ * - Jackpot (Slow-paced and Infinite): get 5 Fame. Then play normally.
+ * - Embargo (Slow-paced and Infinite): pick another player; they get no Fame at their next collection. Then play normally.
  */
 export function playWildcard(state: GameState, playerId: string, wildcard: WildcardId, ctx: Ctx, choices: WildcardChoices = {}): Outcome {
 	const next = tick(state, ctx);
@@ -1119,13 +1316,14 @@ export function playWildcard(state: GameState, playerId: string, wildcard: Wildc
 	if (targets.categories && (!choices.category || !targets.categories.includes(choices.category))) {
 		return fail(next, 'cannot-play', 'Choose a category.');
 	}
+	if (targets.players && (!choices.player || !targets.players.includes(choices.player))) return fail(next, 'cannot-play', 'Choose a player.');
 
 	const players = next.players.map((p) => {
 		if (p.id !== playerId) return p;
 		const i = p.hand.indexOf(wildcard);
 		return { ...p, hand: [...p.hand.slice(0, i), ...p.hand.slice(i + 1)] };
 	});
-	const target = wildcard === 'sabotage' ? nextPlayerId(next) : undefined;
+	const target = wildcard === 'sabotage' ? nextPlayerId(next) : wildcard === 'embargo' ? choices.player : undefined;
 	const played: GameState = {
 		...next,
 		players,
@@ -1218,6 +1416,18 @@ export function playWildcard(state: GameState, playerId: string, wildcard: Wildc
 			};
 		case 'reverse':
 			return { state: { ...played, turnEffects: effects({}), direction: played.direction === 1 ? -1 : 1 } };
+		case 'jackpot':
+			return {
+				state: {
+					...played,
+					turnEffects: effects({}),
+					players: played.players.map((p) => (p.id === playerId ? { ...p, fame: p.fame + CONFIG.jackpotFame } : p)),
+				},
+			};
+		case 'embargo':
+			return {
+				state: { ...played, turnEffects: effects({}), players: played.players.map((p) => (p.id === target ? { ...p, embargoed: true } : p)) },
+			};
 		case 'spy': {
 			// The next cards are decided now (hidden from everyone else) and shown to the spy.
 			let s = played;
@@ -1311,18 +1521,196 @@ export function attack(state: GameState, playerId: string, target: string, ctx: 
 	return fail(start.state, 'not-implemented', 'Attacks come in a later phase.');
 }
 
-/** 9.4–9.6: buy something in the shop with Fame (Phase 7). */
-export type ShopItem =
-	| { kind: 'upgrade'; upgrade: 'veterans' | 'scouts' | 'blitzkrieg' | 'navy' }
-	| { kind: 'defence'; country: string; defence: 'wall' | 'fort' | 'castle' | 'reinforcements' }
-	| { kind: 'wildcard' }
-	| { kind: 're-roll' }
-	| { kind: 'extra-time' };
+// ---------------------------------------------------------------------------
+// The shop (9.6) and deals with neighbours (4.8): Slow-paced and Infinite
+// ---------------------------------------------------------------------------
 
-export function buy(state: GameState, playerId: string, item: ShopItem, ctx: Ctx): Outcome {
-	void playerId;
-	void item;
-	return fail(tick(state, ctx), 'not-implemented', 'Fame and the shop come in a later phase.');
+type ShopView = Pick<GameState, 'step' | 'turnOrder' | 'turnIndex' | 'turnEffects' | 'settings'> & {
+	players: Pick<Player, 'id' | 'fame'>[];
+};
+
+/** The price of a shop item in Fame (9.6). */
+export const shopPrice = (item: ShopItemId): number => CONFIG.shopPrices[item];
+
+/** The answer being given is the turn player's own (their claim, Revolution's claim, Swap): Extra time can go on it. */
+function ownAnswer(state: Pick<GameState, 'step' | 'turnOrder' | 'turnIndex'>): boolean {
+	const step = state.step;
+	if (step.name !== 'name') return false;
+	return (step.actor ?? currentPlayerId(state)) === currentPlayerId(state) && step.purpose !== 'race' && step.purpose !== 'defend';
+}
+
+/**
+ * Can `playerId` buy this item now (9.6)? Null if yes, otherwise why not.
+ * - Wildcard: before you draw.
+ * - Re-roll: once per turn, after drawing a category and before picking a country; always a different category.
+ * - Extra time: once per answer, any time before or while you name someone (9.1: the shop comes before drawing).
+ */
+export function shopProblem(state: ShopView, playerId: string, item: ShopItemId): string | null {
+	if (!fameOn(state.settings)) return 'The shop is only in Slow-paced and Infinite.';
+	if (state.step.name === 'over') return 'The game is over.';
+	if (!SHOP_ITEMS.includes(item)) return 'That isn’t in the shop.';
+	if (currentPlayerId(state) !== playerId) return 'You can shop on your own turn.';
+	const step = state.step.name;
+	switch (item) {
+		case 'wildcard':
+			if (step !== 'draw') return 'Buy a wildcard before you draw.';
+			break;
+		case 're-roll':
+			if (step !== 'pick') return 'Re-roll after you draw a category, before you pick a country.';
+			if (state.turnEffects.reRolled) return 'You’ve already re-rolled this turn.';
+			break;
+		case 'extra-time':
+			if (step !== 'draw' && step !== 'pick' && !ownAnswer(state)) return 'Buy extra time before you draw, before you pick a country, or while you name someone.';
+			if (state.turnEffects.extraTime) return 'You already have extra time for this answer.';
+			break;
+	}
+	const fame = state.players.find((p) => p.id === playerId)?.fame ?? 0;
+	if (fame < shopPrice(item)) return `You need ${shopPrice(item)} Fame (you have ${fame}).`;
+	return null;
+}
+
+/**
+ * Re-roll (9.6): a category card that's different from the one you had (never a
+ * wildcard). Every category is equally likely (1.4), so it's one of the others at
+ * random. With Friends & Family off, that one is never drawn.
+ */
+export function rerollCategory(settings: Pick<Settings, 'friendsFamily'>, current: Category, rng: () => number): Category {
+	const others = CATEGORIES.filter((c) => c !== current && (c !== 'friends-family' || settings.friendsFamily));
+	return others[Math.min(others.length - 1, Math.floor(rng() * others.length))];
+}
+
+/** 9.6: buy something in the shop with Fame. The server checks it; everyone sees it in the turn feed. */
+export function buy(state: GameState, playerId: string, item: ShopItemId, ctx: Ctx): Outcome {
+	const next = tick(state, ctx);
+	const problem = shopProblem(next, playerId, item);
+	if (problem) return fail(next, 'cannot-buy', problem);
+	const cost = shopPrice(item);
+	let players = next.players.map((p) => (p.id === playerId ? { ...p, fame: p.fame - cost } : p));
+	const bought = { type: 'bought' as const, player: playerId, item, cost, at: ctx.now };
+
+	switch (item) {
+		case 'wildcard': {
+			// Draw from the wildcards only (all 18, like the deck).
+			const wildcard = WILDCARDS[Math.min(WILDCARDS.length - 1, Math.floor(ctx.rng() * WILDCARDS.length))];
+			players = players.map((p) => (p.id === playerId ? { ...p, hand: [...p.hand, wildcard] } : p));
+			return { state: { ...next, players, log: [...next.log, { ...bought, wildcard }] } };
+		}
+		case 're-roll': {
+			if (next.step.name !== 'pick') return fail(next, 'cannot-buy', 'Re-roll after you draw a category.');
+			const category = rerollCategory(next.settings, next.step.category, ctx.rng);
+			return {
+				state: {
+					...next,
+					players,
+					step: { name: 'pick', category },
+					turnEffects: { ...next.turnEffects, reRolled: true },
+					log: [...next.log, { ...bought, category }],
+				},
+			};
+		}
+		case 'extra-time': {
+			const add = CONFIG.extraTimeSeconds * 1000;
+			let step = next.step;
+			if (step.name === 'name') {
+				step = step.paused ? { ...step, paused: { ...step.paused, remainingMs: step.paused.remainingMs + add } } : { ...step, deadline: step.deadline + add };
+			}
+			// Before picking, it's added when the answer timer starts (pick).
+			return { state: { ...next, players, step, turnEffects: { ...next.turnEffects, extraTime: true }, log: [...next.log, bought] } };
+		}
+	}
+}
+
+/** A Passage or Buy-out offer (4.8). Buy-out names the neighbour's country you want. */
+export interface Offer {
+	kind: DealKind;
+	to: string;
+	fame: number;
+	country?: string;
+}
+
+type OfferView = ShopView & Pick<GameState, 'owners'>;
+
+/**
+ * Can `playerId` make Passage or Buy-out offers now (4.8)? Null if yes. Only when
+ * you're boxed in, at the start of your turn (before you draw), and at most
+ * CONFIG.maxOffersPerTurn offers per turn.
+ */
+export function offerProblem(state: OfferView, playerId: string, map: MapData): string | null {
+	if (!fameOn(state.settings)) return 'Passage and Buy-out are only in Slow-paced and Infinite.';
+	if (state.step.name === 'over') return 'The game is over.';
+	if (currentPlayerId(state) !== playerId) return 'Make offers on your own turn.';
+	if (state.step.name !== 'draw') return 'Make offers before you draw.';
+	if (!isBoxedIn(state, playerId, map)) return 'Passage and Buy-out are for when you’re boxed in.';
+	if ((state.turnEffects.offers ?? 0) >= CONFIG.maxOffersPerTurn) return `You’ve made ${CONFIG.maxOffersPerTurn} offers this turn: that’s the limit.`;
+	if ((state.players.find((p) => p.id === playerId)?.fame ?? 0) < 1) return 'You have no Fame to offer.';
+	return null;
+}
+
+/**
+ * 4.8: offer a blocking neighbour Fame for a Passage (cross their countries) or a
+ * Buy-out (one of their countries that touches yours). They have
+ * CONFIG.offerSeconds to accept or refuse (respondOffer). The Fame changes hands only if they accept.
+ */
+export function makeOffer(state: GameState, playerId: string, offer: Offer, ctx: Ctx): Outcome {
+	const next = tick(state, ctx);
+	const problem = offerProblem(next, playerId, ctx.map);
+	if (problem) return fail(next, 'cannot-offer', problem);
+	if (offer?.kind !== 'passage' && offer?.kind !== 'buyout') return fail(next, 'cannot-offer', 'Choose Passage or Buy-out.');
+	const neighbour = blockingNeighbours(next, playerId, ctx.map).find((n) => n.player === offer.to);
+	if (!neighbour) return fail(next, 'cannot-offer', 'Make offers to a player whose countries block yours.');
+	const fame = Number(offer.fame);
+	const have = getPlayer(next, playerId).fame;
+	if (!Number.isInteger(fame) || fame < 1) return fail(next, 'cannot-offer', 'Offer at least 1 Fame.');
+	if (fame > have) return fail(next, 'cannot-offer', `You only have ${have} Fame.`);
+	if (offer.kind === 'buyout' && (!offer.country || !neighbour.countries.includes(offer.country))) {
+		return fail(next, 'cannot-offer', 'Pick one of their countries that touches yours.');
+	}
+	const country = offer.kind === 'buyout' ? offer.country : undefined;
+	return {
+		state: {
+			...next,
+			turnEffects: { ...next.turnEffects, offers: (next.turnEffects.offers ?? 0) + 1 },
+			step: { name: 'offer', kind: offer.kind, from: playerId, to: offer.to, fame, ...(country ? { country } : {}), deadline: ctx.now + CONFIG.offerSeconds * 1000 },
+			log: [...next.log, { type: 'offered', kind: offer.kind, player: playerId, to: offer.to, fame, ...(country ? { country } : {}), at: ctx.now }],
+		},
+	};
+}
+
+/** The neighbour's answer to an offer (accepted, refused or timed out). The turn goes back to drawing. */
+function settleOffer(state: GameState, accepted: boolean, at: number, timedOut = false): GameState {
+	const step = state.step;
+	if (step.name !== 'offer') return state;
+	const { kind, from, to, fame, country } = step;
+	const deal = { type: 'deal' as const, kind, player: from, to, fame, ...(country ? { country } : {}), at };
+	let next: GameState = { ...state, step: { name: 'draw' } };
+	if (!accepted) return { ...next, log: [...next.log, { ...deal, accepted: false, ...(timedOut ? { timedOut: true } : {}) }] };
+	next = {
+		...next,
+		players: next.players.map((p) => (p.id === from ? { ...p, fame: p.fame - fame } : p.id === to ? { ...p, fame: p.fame + fame } : p)),
+	};
+	if (kind === 'buyout' && country) {
+		next = setOwner(next, country, from);
+	} else {
+		// A new Passage, or more turns on one you have.
+		const passages = next.passages ?? [];
+		const existing = passages.find((p) => p.player === from && p.through === to);
+		next = {
+			...next,
+			passages: existing
+				? passages.map((p) => (p === existing ? { ...p, turnsLeft: p.turnsLeft + CONFIG.passageTurns } : p))
+				: [...passages, { player: from, through: to, turnsLeft: CONFIG.passageTurns }],
+		};
+	}
+	return { ...next, log: [...next.log, { ...deal, accepted: true }] };
+}
+
+/** 4.8: the neighbour accepts or refuses the offer made to them. */
+export function respondOffer(state: GameState, playerId: string, accept: boolean, ctx: Ctx): Outcome {
+	const next = tick(state, ctx);
+	if (next.step.name === 'over') return fail(next, 'game-over', 'The game is over.');
+	if (next.step.name !== 'offer') return fail(next, 'wrong-step', 'There’s no offer to answer.');
+	if (next.step.to !== playerId) return fail(next, 'not-your-turn', 'This offer isn’t for you.');
+	return { state: settleOffer(next, accept === true, ctx.now) };
 }
 
 /** 8: offer another player an alliance (Phase 7; normally through the Alliance wildcard). */
