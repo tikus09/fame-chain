@@ -4,10 +4,10 @@
 	// (rulebook section 10) and the host's Start button.
 	import { CONFIG } from '../../../shared/config';
 	import type { Settings } from '../../../shared/engine';
-	import type { Intent, RoomState } from '../../../shared/room';
+	import type { Intent, RoomView } from '../../../shared/room';
 
 	interface Props {
-		room: RoomState;
+		room: RoomView;
 		you: string;
 		message: string | null;
 		send: (intent: Intent) => void;

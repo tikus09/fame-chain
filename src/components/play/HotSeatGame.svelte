@@ -10,6 +10,7 @@
 		resolveCheck,
 		submitName,
 		tick,
+		viewFor,
 		type Ctx,
 		type GameState,
 		type MapData,
@@ -61,8 +62,9 @@
 	const country = (code: string) => countryNames[code] ?? code;
 </script>
 
+<!-- One screen for everyone: show the hand of whoever is playing, the others only as a count (2.6). -->
 <Table
-	{game}
+	game={viewFor(game, currentPlayerId(game))}
 	{map}
 	{countryNames}
 	{now}

@@ -1,9 +1,14 @@
 // Tests for shared/room.ts: joining, seats, the lobby, starting, voting, timers and reconnecting.
 import { describe, expect, it } from 'vitest';
-import { CATEGORIES, CONFIG, type Category } from '../shared/config';
+import { CATEGORIES, CONFIG, WILDCARDS, type Category } from '../shared/config';
 import { currentPlayerId, getPlayer, passTurn, type Ctx, type MapData } from '../shared/engine';
 import {
 	act,
+	finishCheck,
+	nameWithVote,
+	searchProblem,
+	startCheck,
+	viewFor,
 	advance,
 	awayTurnDeadline,
 	connect,
@@ -65,12 +70,21 @@ const turnUser = (room: RoomState) => userOfPlayer(room, currentPlayerId(room.ga
 const user = (id: string) => [ANNA, BEN, CLEO, DAN, EVE, FAY].find((u) => u.id === id)!;
 
 /** The current player draws, picks `country` and names `person`: the vote opens. */
+/**
+ * The current player draws, picks `country` and names `person`. Friends & Family
+ * is typed in and voted on. Other categories: the player picks the person (Wikidata
+ * ID made from the name) and the automatic check can't decide, so the table votes:
+ * the same vote as Phase 4.
+ */
 function answer(room: RoomState, country: string, person: string, category: Category = 'athletes', now = T0): RoomState {
 	const u = user(turnUser(room));
 	let r = ok(send(room, u, { t: 'draw' }, ctx(now, category)));
 	r = ok(send(r, u, { t: 'pick', country }, ctx(now)));
-	return ok(send(r, u, { t: 'name', person }, ctx(now)));
+	if (category === 'friends-family') return ok(send(r, u, { t: 'name', person }, ctx(now)));
+	r = ok(startCheck(r, u.id, { id: idFor(person), label: person }, 'tok', ctx(now)));
+	return finishCheck(r, 'tok', { decided: false, reason: 'test: no data' }, ctx(now));
 }
+const idFor = (person: string) => `Q${[...person.toLowerCase()].reduce((h, c) => h * 31 + c.charCodeAt(0), 7) % 1e9}`;
 
 // ---------- Codes ----------
 
@@ -257,7 +271,13 @@ describe('playing', () => {
 	it('naming opens a vote for the other players, with its own timer', () => {
 		const room = answer(game(BEN, CLEO), 'A', 'Someone');
 		expect(room.game!.step.name).toBe('check');
-		expect(room.vote).toEqual({ voters: [BEN.id, CLEO.id], votes: {}, deadline: T0 + CONFIG.voteSeconds * 1000, unanimous: false });
+		expect(room.vote).toEqual({
+			voters: [BEN.id, CLEO.id],
+			votes: {},
+			deadline: T0 + CONFIG.voteSeconds * 1000,
+			unanimous: false,
+			reason: 'Couldn’t check automatically: test: no data.',
+		});
 	});
 
 	it('a used name is refused before any vote (2.4)', () => {
@@ -265,9 +285,10 @@ describe('playing', () => {
 		room = ok(send(room, BEN, { t: 'vote', accept: true }));
 		let r = ok(send(room, BEN, { t: 'draw' }));
 		r = ok(send(r, BEN, { t: 'pick', country: 'E' }));
-		const tried = send(r, BEN, { t: 'name', person: 'lionel messi' });
+		const tried = startCheck(r, BEN.id, { id: idFor('Lionel Messi'), label: 'Lionel Messi' }, 'tok2', ctx());
 		expect(tried.error).toMatch(/already been named/);
 		expect(tried.room.vote).toBeNull();
+		expect(tried.room.check).toBeNull();
 		expect(tried.room.game!.step.name).toBe('name');
 	});
 
@@ -293,10 +314,10 @@ describe('voting on answers', () => {
 		const yes = ok(send(room, BEN, { t: 'vote', accept: true }));
 		expect(yes.game!.owners.A).toBe('p1');
 		expect(yes.vote).toBeNull();
-		expect(yes.lastVote).toMatchObject({ accepted: true, yes: 1, no: 0, person: 'Someone', country: 'A' });
+		expect(yes.lastResult).toMatchObject({ accepted: true, person: 'Someone', country: 'A', vote: { yes: 1, no: 0 } });
 		const no = ok(send(room, BEN, { t: 'vote', accept: false }));
 		expect(no.game!.owners.A).toBeUndefined();
-		expect(no.lastVote).toMatchObject({ accepted: false, yes: 0, no: 1 });
+		expect(no.lastResult).toMatchObject({ accepted: false, vote: { yes: 0, no: 1 } });
 	});
 
 	it('passes only with more than half of the other players (3 players: both must agree)', () => {
@@ -330,7 +351,7 @@ describe('voting on answers', () => {
 		expect(room.vote).not.toBeNull();
 		room = advance(room, ctx(T0 + CONFIG.voteSeconds * 1000));
 		expect(room.game!.owners.A).toBe('p1');
-		expect(room.lastVote).toMatchObject({ accepted: true, yes: 1, no: 0, missing: 1 });
+		expect(room.lastResult).toMatchObject({ accepted: true, vote: { yes: 1, no: 0, missing: 1 } });
 	});
 
 	it('nobody voting at all means the answer passes', () => {
@@ -372,6 +393,7 @@ describe('voting on answers', () => {
 			votes,
 			deadline: 0,
 			unanimous,
+			reason: '',
 		});
 		expect(voteResult(v(1, { v0: true }), false)?.accepted).toBe(true);
 		expect(voteResult(v(1, {}), false)).toBeNull();
@@ -387,14 +409,16 @@ describe('voting on answers', () => {
 // ---------- Timers and away players ----------
 
 describe('timers (Durable Object alarms) and away players', () => {
-	it('the next alarm is the earliest of: game clock, answer timer, vote timer, away turn', () => {
+	it('the next alarm is the earliest of: game clock, answer timer, check timer, vote timer, away turn', () => {
 		let room = game(BEN);
 		expect(nextAlarm(room)).toBe(room.game!.endsAt);
 		room = ok(send(room, ANNA, { t: 'draw' }, ctx(T0)));
 		room = ok(send(room, ANNA, { t: 'pick', country: 'A' }, ctx(T0 + 1000)));
 		expect(nextAlarm(room)).toBe(T0 + 1000 + 30_000); // answer timer
-		room = ok(send(room, ANNA, { t: 'name', person: 'X' }, ctx(T0 + 2000)));
-		expect(nextAlarm(room)).toBe(T0 + 2000 + CONFIG.voteSeconds * 1000); // vote timer
+		room = ok(startCheck(room, ANNA.id, { id: 'Q1', label: 'X' }, 'tok', ctx(T0 + 2000)));
+		expect(nextAlarm(room)).toBe(T0 + 2000 + CONFIG.checkSeconds * 1000); // check timer
+		room = finishCheck(room, 'tok', { decided: false, reason: 'no data' }, ctx(T0 + 3000));
+		expect(nextAlarm(room)).toBe(T0 + 3000 + CONFIG.voteSeconds * 1000); // vote timer
 		expect(nextAlarm(lobby(BEN))).toBeNull();
 	});
 
@@ -461,5 +485,157 @@ describe('timers (Durable Object alarms) and away players', () => {
 		}
 		expect(room.game!.log.length).toBeLessThanOrEqual(60);
 		expect(getPlayer(room.game!, 'p1').hand).toHaveLength(40);
+	});
+});
+
+// ---------- The automatic name check (Phase 5) ----------
+
+describe('the automatic name check', () => {
+	function picking(): RoomState {
+		let room = game(BEN, CLEO);
+		room = ok(send(room, ANNA, { t: 'draw' }, ctx(T0, 'athletes')));
+		return ok(send(room, ANNA, { t: 'pick', country: 'A' }, ctx(T0)));
+	}
+	const messi = { id: 'Q615', label: 'Lionel Messi', image: 'https://upload.wikimedia.org/messi.jpg' };
+
+	it('picking a person starts the check (no vote), with its own timer', () => {
+		const room = ok(startCheck(picking(), ANNA.id, messi, 'tok', ctx(T0 + 1000)));
+		expect(room.game!.step).toMatchObject({ name: 'check', person: 'Lionel Messi', personId: 'Q615' });
+		expect(room.check).toEqual({ token: 'tok', personId: 'Q615', label: 'Lionel Messi', image: messi.image, deadline: T0 + 1000 + CONFIG.checkSeconds * 1000 });
+		expect(room.vote).toBeNull();
+	});
+
+	it('a ✅ claims the country and everyone sees the reason', () => {
+		let room = ok(startCheck(picking(), ANNA.id, messi, 'tok', ctx()));
+		room = finishCheck(room, 'tok', { decided: true, accepted: true, reason: 'Lionel Messi: Argentina, association football player' }, ctx());
+		expect(room.game!.owners.A).toBe('p1');
+		expect(room.check).toBeNull();
+		expect(room.lastResult).toEqual({
+			person: 'Lionel Messi',
+			country: 'A',
+			category: 'athletes',
+			accepted: true,
+			reason: 'Lionel Messi: Argentina, association football player',
+			image: messi.image,
+		});
+		expect(getPlayer(room.game!, 'p1').names).toEqual(['Lionel Messi']);
+	});
+
+	it('a ❌ leaves the country free, with the reason', () => {
+		let room = ok(startCheck(picking(), ANNA.id, messi, 'tok', ctx()));
+		room = finishCheck(room, 'tok', { decided: true, accepted: false, reason: 'Not from Brazil (citizenship: Argentina)' }, ctx());
+		expect(room.game!.owners.A).toBeUndefined();
+		expect(room.lastResult).toMatchObject({ accepted: false, reason: 'Not from Brazil (citizenship: Argentina)' });
+	});
+
+	it('if the check can’t decide, the other players vote, and are told why', () => {
+		let room = ok(startCheck(picking(), ANNA.id, messi, 'tok', ctx()));
+		room = finishCheck(room, 'tok', { decided: false, reason: 'Wikidata doesn’t say which country Lionel Messi is from' }, ctx());
+		expect(room.check).toBeNull();
+		expect(room.vote).toMatchObject({ voters: [BEN.id, CLEO.id], unanimous: false });
+		expect(room.vote!.reason).toMatch(/^Couldn’t check automatically: Wikidata doesn’t say/);
+	});
+
+	it('if Wikidata is too slow, the table votes when the check timer runs out', () => {
+		let room = ok(startCheck(picking(), ANNA.id, messi, 'tok', ctx(T0)));
+		room = advance(room, ctx(T0 + CONFIG.checkSeconds * 1000 - 1));
+		expect(room.check).not.toBeNull();
+		room = advance(room, ctx(T0 + CONFIG.checkSeconds * 1000));
+		expect(room.check).toBeNull();
+		expect(room.vote!.reason).toMatch(/took too long/);
+		// …and a late answer from Wikidata is ignored
+		const late = finishCheck(room, 'tok', { decided: true, accepted: false, reason: 'late' }, ctx(T0 + 20_000));
+		expect(late).toBe(room);
+	});
+
+	it('if Wikipedia can’t be searched, the typed name goes to a vote', () => {
+		const room = ok(nameWithVote(picking(), ANNA.id, 'messi', 'Couldn’t search Wikipedia right now.', ctx()));
+		expect(room.game!.step).toMatchObject({ name: 'check', person: 'messi' });
+		expect(room.vote!.reason).toBe('Couldn’t search Wikipedia right now.');
+	});
+
+	it('only the player whose turn it is can search and pick, and only while naming', () => {
+		expect(startCheck(picking(), BEN.id, messi, 'tok', ctx()).error).toMatch(/isn’t your turn/);
+		expect(searchProblem(game(BEN), ANNA.id)).toMatch(/can’t name someone now/);
+		expect(searchProblem(picking(), ANNA.id)).toBeNull();
+	});
+
+	it('Friends & Family is typed in and voted on, unanimously; other categories can’t skip the check', () => {
+		expect(send(picking(), ANNA, { t: 'name', person: 'Lionel Messi' }).error).toMatch(/Search for the person/);
+		let room = game(BEN, CLEO);
+		room = ok(send(room, ANNA, { t: 'draw' }, ctx(T0, 'friends-family')));
+		room = ok(send(room, ANNA, { t: 'pick', country: 'A' }));
+		expect(searchProblem(room, ANNA.id)).toMatch(/Friends & Family/);
+		room = ok(send(room, ANNA, { t: 'name', person: 'My Aunt Joan' }));
+		expect(room.vote).toMatchObject({ unanimous: true, reason: expect.stringContaining('Friends & Family') });
+	});
+});
+
+describe('2.4 once per game, by Wikidata ID: "Messi" and "Lionel Messi" are the same person', () => {
+	it('a person picked from a different search is still the same person', () => {
+		let room = game(BEN);
+		room = ok(send(room, ANNA, { t: 'draw' }, ctx(T0, 'athletes')));
+		room = ok(send(room, ANNA, { t: 'pick', country: 'A' }));
+		// Anna searched "Messi" and picked Q615
+		room = ok(startCheck(room, ANNA.id, { id: 'Q615', label: 'Lionel Messi' }, 't1', ctx()));
+		room = finishCheck(room, 't1', { decided: true, accepted: true, reason: 'ok' }, ctx());
+		// Ben searches "Lionel Andrés Messi" and gets Q615 again
+		room = ok(send(room, BEN, { t: 'draw' }, ctx(T0, 'athletes')));
+		room = ok(send(room, BEN, { t: 'pick', country: 'E' }));
+		const again = startCheck(room, BEN.id, { id: 'Q615', label: 'Lionel Andrés Messi' }, 't2', ctx());
+		expect(again.error).toMatch(/Lionel Messi has already been named by Anna/);
+		// A different person with a similar name is fine
+		expect(startCheck(room, BEN.id, { id: 'Q41500870', label: 'Jorge Messi' }, 't3', ctx()).error).toBeUndefined();
+	});
+});
+
+// ---------- Secret hands (2.6) ----------
+
+describe('2.6 wildcard hands are secret', () => {
+	function withWildcards(): RoomState {
+		let room = game(BEN, CLEO);
+		room = ok(send(room, ANNA, { t: 'draw' }, { map: MAP, now: T0, rng: rngFor('passport') }));
+		room = ok(send(room, BEN, { t: 'draw' }, { map: MAP, now: T0, rng: rngFor('spy') }));
+		return room;
+	}
+	const rngFor = (w: string) => {
+		const values = [0.05, (WILDCARDS.indexOf(w as (typeof WILDCARDS)[number]) + 0.5) / WILDCARDS.length];
+		let i = 0;
+		return () => values[Math.min(i++, values.length - 1)];
+	};
+
+	it('each player sees their own wildcards, and only how many the others hold', () => {
+		const room = withWildcards();
+		const anna = viewFor(room, ANNA.id).game!;
+		expect(anna.players[0]).toMatchObject({ name: 'Anna', hand: ['passport'], handSize: 1 });
+		expect(anna.players[1]).toMatchObject({ name: 'Ben', hand: null, handSize: 1 });
+		const ben = viewFor(room, BEN.id).game!;
+		expect(ben.players[0]).toMatchObject({ hand: null, handSize: 1 });
+		expect(ben.players[1]).toMatchObject({ hand: ['spy'], handSize: 1 });
+	});
+
+	it('nobody can read which wildcard someone drew from the game log', () => {
+		const room = withWildcards();
+		const seenByCleo = JSON.stringify(viewFor(room, CLEO.id));
+		expect(seenByCleo).not.toContain('passport');
+		expect(seenByCleo).not.toContain('spy');
+		const annaDraw = viewFor(room, BEN.id).game!.log.find((e) => e.type === 'drew' && e.player === 'p1');
+		expect(annaDraw).toMatchObject({ card: { kind: 'wildcard', wildcard: null } });
+		// Anna sees her own draw
+		expect(JSON.stringify(viewFor(room, ANNA.id))).toContain('passport');
+	});
+
+	it('someone watching sees no hands at all', () => {
+		const seen = viewFor(withWildcards(), 'u-watcher').game!;
+		expect(seen.players.every((p) => p.hand === null)).toBe(true);
+		expect(seen.players.map((p) => p.handSize)).toEqual([1, 1, 0]);
+	});
+
+	it('the check’s internal token isn’t sent to players', () => {
+		let room = game(BEN);
+		room = ok(send(room, ANNA, { t: 'draw' }, ctx(T0, 'athletes')));
+		room = ok(send(room, ANNA, { t: 'pick', country: 'A' }));
+		room = ok(startCheck(room, ANNA.id, { id: 'Q615', label: 'Lionel Messi' }, 'secret-token', ctx()));
+		expect(JSON.stringify(viewFor(room, BEN.id))).not.toContain('secret-token');
 	});
 });

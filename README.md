@@ -69,6 +69,26 @@ Edge or Firefox (or three Chrome profiles). In each one, sign up with a differen
 `http://localhost:4321/signup`. Then: player 1 presses **Create room** and copies the link; player 2 opens
 the link; player 3 types the code into **Join with code**. The host presses **Start the game**.
 
+## Name checks (online rooms)
+The player types a name, picks the right person from up to 5 Wikipedia results, and the room checks
+them with Wikidata: real person (or fictional character), nationality, and category. Everyone sees the
+result with the reason, e.g. "✅ Lionel Messi: Argentina, association football player".
+- `shared/name-check-rules.ts`: **the rules you can edit**: old countries → today's, UK nations,
+  territories, which kinds of nationality count, and the occupations for each category.
+- `shared/wikidata.ts`: collects a person's facts and judges them. `src/server/wikimedia.ts`: the
+  Wikipedia/Wikidata requests (with a proper User-Agent), cached in D1 (`wikimedia_cache`).
+- If the check can't decide (no data, Wikimedia down or slow), the table votes instead.
+  Friends & Family is always a unanimous vote.
+- "Once per game" goes by the Wikidata ID, so "Messi" and "Lionel Messi" are the same person.
+- Tests use saved real answers (`tests/fixtures/wikidata-cache.json`), so they don't need the internet.
+  To refresh them: `RECORD_WIKIDATA=1 npx vitest run tests/live`.
+
+**Suggest a person**: players can suggest someone the check got wrong (button in the game and on the
+game-over screen). The owner reviews them at `/admin/suggestions`; approved people go into `extra_people`
+and are checked before Wikipedia. The owner is the account whose email is the `ADMIN_EMAIL` setting:
+`npx wrangler secret put ADMIN_EMAIL` on Cloudflare, and `ADMIN_EMAIL=...` in `.dev.vars` locally
+(see `.dev.vars.example`).
+
 ## Accounts
 Email + password, written by hand (no auth library):
 - `src/lib/password.ts`: PBKDF2-SHA256 hashing with the built-in Web Crypto API.

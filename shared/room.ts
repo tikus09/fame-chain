@@ -4,13 +4,16 @@
 // The game itself is shared/engine.ts, unchanged.
 //
 // Owner decisions for online play:
-//   - Until the Wikipedia check (Phase 5), the other players vote on each answer.
-//     It passes if more than half of them vote yes; with 2 players the opponent
-//     decides. Friends & Family stays unanimous (3.4). Votes have a timer and a
-//     missing vote counts as yes.
+//   - Answers are checked automatically (Phase 5, rulebook 3.1): the player picks
+//     the person from search results and the server checks them with Wikidata
+//     (shared/wikidata.ts). Friends & Family is a unanimous vote (3.4).
+//   - If the check can't decide (no data, Wikimedia down, too slow), the other
+//     players vote instead: it passes if more than half vote yes; with 2 players
+//     the opponent decides. Votes have a timer and a missing vote counts as yes.
+//   - Wildcard hands are secret (2.6): each player is sent only their own hand.
 //   - A player who is disconnected on their turn loses the turn once the answer
 //     timer's worth of time has passed.
-import { CONFIG } from './config';
+import { CONFIG, type Category } from './config';
 import {
 	createGame,
 	currentPlayerId,
@@ -22,8 +25,10 @@ import {
 	settingsProblem,
 	submitName,
 	tick,
+	viewFor as gameViewFor,
 	type Ctx,
 	type GameState,
+	type GameView,
 	type Outcome,
 	type Settings,
 } from './engine';
@@ -56,6 +61,32 @@ export interface Vote {
 	deadline: number;
 	/** Friends & Family: everyone must say yes (3.4). Otherwise more than half. */
 	unanimous: boolean;
+	/** Why the table is voting: Friends & Family, or why the automatic check couldn't decide. */
+	reason: string;
+}
+
+/** The automatic check in progress: the server is asking Wikidata about the picked person. */
+export interface Check {
+	/** Identifies this check, so a late answer for an old one is ignored. */
+	token: string;
+	personId: string;
+	label: string;
+	image?: string;
+	/** If Wikidata hasn't answered by then, the table votes. */
+	deadline: number;
+}
+
+/** How the last answer was decided, shown to everyone. */
+export interface CheckResult {
+	person: string;
+	country: string;
+	category: Category;
+	accepted: boolean;
+	/** E.g. "Lionel Messi: Argentina, association football player" or "Not from Brazil (citizenship: Argentina)". */
+	reason: string;
+	image?: string;
+	/** Decided by a vote (Friends & Family, or the check couldn't decide). */
+	vote?: VoteResult;
 }
 
 export interface VoteResult {
@@ -76,10 +107,12 @@ export interface RoomState {
 	seats: Seat[];
 	settings: Settings;
 	game: GameState | null;
+	/** The automatic check in progress. */
+	check: Check | null;
 	/** The answer being voted on. */
 	vote: Vote | null;
-	/** The result of the last vote, for showing to everyone. */
-	lastVote: (VoteResult & { person: string; country: string }) | null;
+	/** How the last answer was decided, for showing to everyone. */
+	lastResult: CheckResult | null;
 	/** User ids with at least one open connection. */
 	online: string[];
 	/** User id → when their last connection closed. */
@@ -106,11 +139,11 @@ const fail = (room: RoomState, error: string): RoomOutcome => ({ room, error });
 
 /** The engine's id for a seat, and back. */
 export const playerIdOfSeat = (index: number) => `p${index + 1}`;
-export const seatIndexOf = (room: RoomState, userId: string) => room.seats.findIndex((s) => s.userId === userId);
-export function userOfPlayer(room: RoomState, playerId: string): string | undefined {
+export const seatIndexOf = (room: { seats: Seat[] }, userId: string) => room.seats.findIndex((s) => s.userId === userId);
+export function userOfPlayer(room: { seats: Seat[] }, playerId: string): string | undefined {
 	return room.seats[Number(playerId.slice(1)) - 1]?.userId;
 }
-export function playerOfUser(room: RoomState, userId: string): string | undefined {
+export function playerOfUser(room: { seats: Seat[] }, userId: string): string | undefined {
 	const i = seatIndexOf(room, userId);
 	return i >= 0 ? playerIdOfSeat(i) : undefined;
 }
@@ -148,7 +181,8 @@ export function createRoom(code: string, host: RoomUser, now: number): RoomState
 		settings: { ...DEFAULT_SETTINGS },
 		game: null,
 		vote: null,
-		lastVote: null,
+		check: null,
+		lastResult: null,
 		online: [],
 		away: {},
 	};
@@ -240,14 +274,14 @@ function start(room: RoomState, userId: string, ctx: Ctx): RoomOutcome {
 	});
 	const { state, error } = createGame(players, room.settings, ctx);
 	if (!state) return fail(room, error?.message ?? 'The game could not start.');
-	return { room: { ...room, phase: 'playing', game: state, vote: null, lastVote: null } };
+	return { room: { ...room, phase: 'playing', game: state, check: null, vote: null, lastResult: null } };
 }
 
 /** After a game, the host takes everyone back to the lobby for another one. */
 function backToLobby(room: RoomState, userId: string): RoomOutcome {
 	if (room.phase !== 'over') return fail(room, 'The game isn’t over.');
 	if (userId !== room.hostId) return fail(room, 'Only the host can do that.');
-	return { room: { ...room, phase: 'lobby', game: null, vote: null, lastVote: null } };
+	return { room: { ...room, phase: 'lobby', game: null, check: null, vote: null, lastResult: null } };
 }
 
 // ---------------------------------------------------------------------------
@@ -278,17 +312,19 @@ export function voteResult(vote: Vote, final: boolean): VoteResult | null {
 	return null;
 }
 
-function openVote(room: RoomState, now: number): RoomState {
+function openVote(room: RoomState, now: number, reason: string): RoomState {
 	const game = room.game!;
 	if (game.step.name !== 'check') return room;
 	const answerer = userOfPlayer(room, currentPlayerId(game));
 	return {
 		...room,
+		check: null,
 		vote: {
 			voters: room.seats.map((s) => s.userId).filter((id) => id !== answerer),
 			votes: {},
 			deadline: now + CONFIG.voteSeconds * 1000,
 			unanimous: game.step.category === 'friends-family',
+			reason,
 		},
 	};
 }
@@ -299,9 +335,100 @@ function settleVote(room: RoomState, ctx: Ctx, final: boolean): RoomState {
 	if (!room.vote || !game || game.step.name !== 'check') return room;
 	const result = voteResult(room.vote, final);
 	if (!result) return room;
-	const { person, country } = game.step;
+	const { person, country, category } = game.step;
 	const outcome = resolveCheck(game, currentPlayerId(game), result.accepted, ctx);
-	return withGame({ ...room, vote: null, lastVote: { ...result, person, country } }, outcome.state);
+	const reason = `${result.yes} ✅ ${result.no} ❌${result.missing > 0 ? ` (${result.missing} didn’t vote, counted as ✅)` : ''}`;
+	return withGame({ ...room, vote: null, lastResult: { person, country, category, accepted: result.accepted, reason, vote: result } }, outcome.state);
+}
+
+// ---------------------------------------------------------------------------
+// The automatic name check (Phase 5)
+// ---------------------------------------------------------------------------
+
+/** Can this player search for a name now? (Their turn, naming, not Friends & Family.) */
+export function searchProblem(room: RoomState, userId: string): string | null {
+	const game = room.game;
+	if (room.phase !== 'playing' || !game) return 'No game is being played.';
+	if (playerOfUser(room, userId) !== currentPlayerId(game)) return 'It isn’t your turn.';
+	if (game.step.name !== 'name') return 'You can’t name someone now.';
+	if (game.step.category === 'friends-family') return 'Friends & Family names are typed in and voted on.';
+	return null;
+}
+
+/**
+ * The player picked a person from the search results: the answer goes in
+ * (refused if that person has been named already, 2.4, by their Wikidata ID)
+ * and the automatic check starts. The room object then asks Wikidata and calls finishCheck.
+ */
+export function startCheck(
+	room: RoomState,
+	userId: string,
+	person: { id: string; label: string; image?: string },
+	token: string,
+	ctx: Ctx,
+): RoomOutcome {
+	const moved = advance(room, ctx);
+	const problem = searchProblem(moved, userId);
+	if (problem) return fail(moved, problem);
+	const playerId = playerOfUser(moved, userId)!;
+	const outcome = submitName(moved.game!, playerId, String(person.label).slice(0, 100), ctx, person.id);
+	let next = withGame(moved, outcome.state);
+	if (outcome.error) return { room: next, error: outcome.error.message };
+	next = {
+		...next,
+		lastResult: null,
+		check: { token, personId: person.id, label: person.label, image: person.image, deadline: ctx.now + CONFIG.checkSeconds * 1000 },
+	};
+	return { room: next };
+}
+
+/** What the check decided, or that it couldn't (then the table votes). */
+export type CheckVerdict = { decided: true; accepted: boolean; reason: string } | { decided: false; reason: string };
+
+/** The check's answer arrives. Ignored if it's for an old check (timed out, turn over). */
+export function finishCheck(room: RoomState, token: string, verdict: CheckVerdict, ctx: Ctx): RoomState {
+	const game = room.game;
+	if (!room.check || room.check.token !== token || !game || game.step.name !== 'check') return room;
+	if (!verdict.decided) return openVote(room, ctx.now, `Couldn’t check automatically: ${verdict.reason}.`);
+	const { person, country, category } = game.step;
+	const outcome = resolveCheck(game, currentPlayerId(game), verdict.accepted, ctx);
+	return withGame(
+		{ ...room, check: null, lastResult: { person, country, category, accepted: verdict.accepted, reason: verdict.reason, image: room.check.image } },
+		outcome.state,
+	);
+}
+
+/**
+ * Wikipedia couldn't be searched: the typed name goes in as it is and the table
+ * votes on it, so the game never gets stuck.
+ */
+export function nameWithVote(room: RoomState, userId: string, person: string, reason: string, ctx: Ctx): RoomOutcome {
+	const moved = advance(room, ctx);
+	const problem = searchProblem(moved, userId);
+	if (problem) return fail(moved, problem);
+	const outcome = submitName(moved.game!, playerOfUser(moved, userId)!, String(person).slice(0, 100), ctx);
+	const next = withGame(moved, outcome.state);
+	if (outcome.error) return { room: next, error: outcome.error.message };
+	return { room: openVote({ ...next, lastResult: null }, ctx.now, reason) };
+}
+
+// ---------------------------------------------------------------------------
+// What each player is sent (2.6: wildcard hands are secret)
+// ---------------------------------------------------------------------------
+
+export interface RoomView extends Omit<RoomState, 'game' | 'check'> {
+	game: GameView | null;
+	check: Omit<Check, 'token'> | null;
+}
+
+/** The room as one player may see it: other players' wildcards show only as a count. */
+export function viewFor(room: RoomState, userId: string): RoomView {
+	const { check, ...rest } = room;
+	return {
+		...rest,
+		check: check ? { personId: check.personId, label: check.label, image: check.image, deadline: check.deadline } : null,
+		game: room.game ? gameViewFor(room.game, playerOfUser(room, userId) ?? null) : null,
+	};
 }
 
 function castVote(room: RoomState, userId: string, accept: boolean, ctx: Ctx): RoomOutcome {
@@ -342,6 +469,10 @@ export function awayTurnDeadline(room: RoomState): number | null {
 export function advance(room: RoomState, ctx: Ctx): RoomState {
 	if (room.phase !== 'playing' || !room.game) return room;
 	let next = withGame(room, tick(room.game, ctx));
+	// The automatic check took too long: the table votes instead.
+	if (next.check && ctx.now >= next.check.deadline) {
+		next = finishCheck(next, next.check.token, { decided: false, reason: 'Wikidata took too long to answer' }, ctx);
+	}
 	if (next.vote && ctx.now >= next.vote.deadline) next = settleVote(next, ctx, true);
 	const awayDeadline = awayTurnDeadline(next);
 	if (awayDeadline !== null && ctx.now >= awayDeadline && next.game) {
@@ -357,6 +488,7 @@ export function nextAlarm(room: RoomState): number | null {
 	const times: number[] = [];
 	if (!game.timeUp) times.push(game.endsAt);
 	if (game.step.name === 'name') times.push(game.step.deadline);
+	if (room.check) times.push(room.check.deadline);
 	if (room.vote) times.push(room.vote.deadline);
 	const away = awayTurnDeadline(room);
 	if (away !== null) times.push(away);
@@ -396,12 +528,19 @@ function gameAction(room: RoomState, userId: string, intent: Extract<Intent, { t
 	if (room.phase !== 'playing' || !room.game) return fail(room, 'No game is being played.');
 	const playerId = playerOfUser(room, userId);
 	if (!playerId) return fail(room, 'You’re watching this game.');
+	// Typed names are only for Friends & Family (a vote, 3.4). Everyone else is
+	// searched for and picked, then checked automatically (startCheck).
+	if (intent.t === 'name' && room.game.step.name === 'name' && room.game.step.category !== 'friends-family') {
+		return fail(room, 'Search for the person and pick them from the list.');
+	}
 	let outcome: Outcome;
 	if (intent.t === 'draw') outcome = draw(room.game, playerId, ctx);
 	else if (intent.t === 'pick') outcome = pick(room.game, playerId, String(intent.country), ctx);
 	else outcome = submitName(room.game, playerId, String(intent.person ?? '').slice(0, 100), ctx);
 	let next = withGame(room, outcome.state);
-	if (!outcome.error && intent.t === 'name') next = openVote({ ...next, lastVote: null }, ctx.now);
+	if (!outcome.error && intent.t === 'name') {
+		next = openVote({ ...next, lastResult: null }, ctx.now, 'Friends & Family: everyone must know this person.');
+	}
 	return { room: next, error: outcome.error?.message };
 }
 

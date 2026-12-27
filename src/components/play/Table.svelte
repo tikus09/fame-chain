@@ -16,13 +16,14 @@
 		currentPlayerId,
 		getPlayer,
 		largestChain,
-		type GameEvent,
-		type GameState,
+		type GameEventView,
+		type GameView,
 		type MapData,
 	} from '../../../shared/engine';
 
 	interface Props {
-		game: GameState;
+		/** The game as this screen may see it (other players' wildcards hidden, rulebook 2.6). */
+		game: GameView;
 		map: MapData;
 		/** Country code → name. */
 		countryNames: Record<string, string>;
@@ -40,6 +41,8 @@
 		onpick: (code: string) => void;
 		onname: (person: string) => void;
 		/** What to show while an answer is checked: Accept / Reject, or the vote. */
+		/** Replaces the name box while naming (online: search Wikipedia and pick the person). */
+		name?: Snippet;
 		check: Snippet;
 		/** Buttons in the top bar (Quit, Leave…). */
 		actions?: Snippet;
@@ -58,6 +61,7 @@
 		ondraw,
 		onpick,
 		onname,
+		name,
 		check,
 		actions,
 		over,
@@ -99,7 +103,7 @@
 	});
 
 	// The last card drawn this turn, shown face up next to the deck.
-	const lastDraw = $derived(game.log.findLast((e) => e.type === 'drew') as Extract<GameEvent, { type: 'drew' }> | undefined);
+	const lastDraw = $derived(game.log.findLast((e) => e.type === 'drew') as Extract<GameEventView, { type: 'drew' }> | undefined);
 	const shownCard = $derived.by(() => {
 		if (step.name === 'pick' || step.name === 'name' || step.name === 'check') return { kind: 'category' as const, category: step.category };
 		return null;
@@ -107,7 +111,7 @@
 	const cardSrc = (category: Category) => `/assets/cards/card-${category}.svg`;
 
 	// What happened on the previous turn(s), newest first, in plain words.
-	function describe(e: GameEvent): string | null {
+	function describe(e: GameEventView): string | null {
 		switch (e.type) {
 			case 'claimed':
 				return `${nameOf(e.player)} claimed ${country(e.country)} with ${e.person} (${CATEGORY_NAMES[e.category]}).`;
@@ -117,7 +121,9 @@
 					: `${e.person} was rejected for ${country(e.country)}. ${country(e.country)} is still free.`;
 			case 'drew':
 				return e.card.kind === 'wildcard'
-					? `${nameOf(e.player)} drew a wildcard: ${WILDCARD_NAMES[e.card.wildcard]}. It goes to their hand.`
+					? e.card.wildcard
+						? `${nameOf(e.player)} drew a wildcard: ${WILDCARD_NAMES[e.card.wildcard]}. It goes to their hand.`
+						: `${nameOf(e.player)} drew a wildcard. It goes to their hand (secret).`
 					: null;
 			case 'boxed-in':
 				return `${nameOf(e.player)} is boxed in: no free country next to their empire.`;
@@ -244,8 +250,8 @@
 				{:else if lastDraw?.card.kind === 'wildcard' && step.name === 'draw'}
 					<img
 						class="face"
-						src="/assets/cards/wildcards/wild-{lastDraw.card.wildcard}.svg"
-						alt="Wildcard: {WILDCARD_NAMES[lastDraw.card.wildcard]}"
+						src={lastDraw.card.wildcard ? `/assets/cards/wildcards/wild-${lastDraw.card.wildcard}.svg` : '/assets/cards/card-wildcard.svg'}
+						alt={lastDraw.card.wildcard ? `Wildcard: ${WILDCARD_NAMES[lastDraw.card.wildcard]}` : 'A wildcard (secret)'}
 						width="630"
 						height="880"
 					/>
@@ -281,6 +287,14 @@
 				{:else if step.name === 'name' && !canAct}
 					<h2>{CATEGORY_NAMES[step.category]} from {country(step.country)}</h2>
 					<p>{current.name} is thinking of a name…</p>
+					<div class="timer" role="timer" aria-label="{secondsLeft} seconds left">
+						<div class="timer-fill" style:width="{answerFraction * 100}%" class:low={(secondsLeft ?? 0) <= 5}></div>
+						<span>{secondsLeft} s</span>
+					</div>
+				{:else if step.name === 'name' && name}
+					<h2>{CATEGORY_NAMES[step.category]} from {country(step.country)}</h2>
+					<p class="muted">{CATEGORY_HINTS[step.category]}.</p>
+					{@render name()}
 					<div class="timer" role="timer" aria-label="{secondsLeft} seconds left">
 						<div class="timer-fill" style:width="{answerFraction * 100}%" class:low={(secondsLeft ?? 0) <= 5}></div>
 						<span>{secondsLeft} s</span>
