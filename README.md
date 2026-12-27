@@ -47,7 +47,7 @@ Try it at `/board`. The zoom and pan maths is in `src/lib/board.ts`.
 - `shared/config.ts`: every tunable number (card odds, timers, peace period, colours, the 18 wildcards).
 - `shared/engine.ts`: the Slow-paced rules as pure functions. Each action (`draw`, `pick`, `submitName`,
   `resolveCheck`) takes the state and returns a new one, with randomness and the time passed in, so the
-  server can run the same code later. Wildcards, Fame, attacks and alliances are typed stubs for now.
+  server can run the same code later. Attacks and alliances are typed stubs for now.
 - `tests/engine.test.ts`: a test for every rule, named after the rulebook section.
 - `/play`: a hot-seat game for 2–5 players on one screen. Accept / Reject buttons stand in for the
   Wikipedia check until Phase 5. The game is saved in the browser, so a refresh doesn't lose it.
@@ -98,11 +98,20 @@ The rules are in `shared/engine.ts` (`canPlayWildcard`, `wildcardTargets`, `play
 `resolveRace`), tested in `tests/wildcards.test.ts` and `tests/wildcards6b.test.ts`. After every failed
 claim there's a short Back-Up pause for everyone (`CONFIG.backUpSeconds`), and whenever Revolution or Swap
 targets a country there's a short Shield pause (`CONFIG.shieldSeconds`). Online, Open Season is a race:
-everyone searches at once and the first accepted answer wins. Attack, Navy, Betrayal, Alliance, Jackpot and
-Embargo come with Phase 7.
+everyone searches at once and the first accepted answer wins. Jackpot and Embargo came with Phase 7a;
+Attack and Navy come with attacks (7b), Alliance and Betrayal with alliances (7c).
 
 **Test mode** (host setting in the lobby, and in the `/play` setup): every player starts with one of each
-playable wildcard, and the table shows a TEST MODE badge. Set `CONFIG.testModeAvailable` to `false` to hide it.
+playable wildcard and `CONFIG.testModeFame` Fame, there's no peace period, and the table shows a TEST MODE badge.
+Set `CONFIG.testModeAvailable` to `false` to hide it.
+
+## Fame and the shop (Phase 7a, Slow-paced)
+Fame income (rulebook 9.2) is collected at the start of each turn and shown at each seat (with a "+N" pop and
+next turn's income). The **Shop** on your turn sells a Wildcard, a Re-roll and Extra time (9.6). When you're
+boxed in, a **Boxed in** panel offers each blocking neighbour a **Passage** or a **Buy-out** (4.8); they accept or
+refuse. Prices and limits are in `CONFIG` (`shopPrices`, `fameIncome`, `passageTurns`, `offerSeconds`,
+`maxOffersPerTurn`). The rules are `fameIncome`, `buy`, `makeOffer` and `respondOffer` in `shared/engine.ts`,
+tested in `tests/fame.test.ts`. Army upgrades, Navy and defences come with attacks (Phase 7b).
 
 ## Accounts
 Email + password, written by hand (no auth library):

@@ -127,9 +127,9 @@ describe('test mode (host setting)', () => {
 		expect(settingsProblem({ ...DEFAULT_SETTINGS, testMode: true })).toBeNull();
 	});
 
-	it('all 12 cards so far, and none of the Phase 7 ones', () => {
-		expect(PLAYABLE_WILDCARDS).toHaveLength(12);
-		for (const w of ['attack', 'navy', 'betrayal', 'alliance', 'jackpot', 'embargo'] as const) expect(PLAYABLE_WILDCARDS).not.toContain(w);
+	it('14 cards so far (Jackpot and Embargo from Phase 7a), none needing attacks or alliances', () => {
+		expect(PLAYABLE_WILDCARDS).toHaveLength(14);
+		for (const w of ['attack', 'navy', 'betrayal', 'alliance'] as const) expect(PLAYABLE_WILDCARDS).not.toContain(w);
 	});
 });
 

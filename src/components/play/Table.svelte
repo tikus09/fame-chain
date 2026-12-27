@@ -8,6 +8,8 @@
 	import Board from '../Board.svelte';
 	import Seat from './Seat.svelte';
 	import WildcardHand from './WildcardHand.svelte';
+	import Shop from './Shop.svelte';
+	import BoxedIn from './BoxedIn.svelte';
 	import { CATEGORIES, CATEGORY_HINTS, CATEGORY_NAMES, CONFIG, WILDCARD_NAMES, type Category, type WildcardId } from '../../../shared/config';
 	import {
 		actingPlayerId,
@@ -23,6 +25,11 @@
 		currentPlayerId,
 		getPlayer,
 		largestChain,
+		fameOn,
+		fameIncome,
+		isBoxedIn,
+		type Offer,
+		type ShopItemId,
 		type GameEventView,
 		type GameView,
 		type MapData,
@@ -53,6 +60,12 @@
 		onarrange: (order: number[]) => void;
 		/** KnowItAll: the category chosen. */
 		oncategory: (category: Category) => void;
+		/** 9.6: buy something in the shop (the turn player). */
+		onbuy: (item: ShopItemId) => void;
+		/** 4.8: the boxed-in turn player offers a neighbour Fame for a Passage or Buy-out. */
+		onoffer: (offer: Offer) => void;
+		/** 4.8: the neighbour (playerId) accepts or refuses. */
+		onrespond: (playerId: string, accept: boolean) => void;
 		/**
 		 * During the Back-Up or Shield pause: the players this screen can play Back-Up
 		 * or Shield for (online: you, if you hold it and may play it).
@@ -84,6 +97,9 @@
 		onplay,
 		oncategory,
 		onarrange,
+		onbuy,
+		onoffer,
+		onrespond,
 		anytimePlayers = [],
 		race,
 		name,
@@ -124,13 +140,15 @@
 	// ---------- Playing a card that targets something (Fortress, Revolution, Swap, Sabotage) ----------
 	// The player picks on the board (and, for Sabotage, a category) before the card is played.
 	type Targeting = { player: string; wildcard: WildcardId; country?: string; give?: string };
-	const TARGETED: readonly WildcardId[] = ['fortress', 'revolution', 'swap', 'sabotage'];
+	const TARGETED: readonly WildcardId[] = ['fortress', 'revolution', 'swap', 'sabotage', 'embargo'];
 	let targeting = $state<Targeting | null>(null);
 	const targets = $derived(targeting ? wildcardTargets(game, targeting.player, targeting.wildcard, map) : null);
 	const targetStage = $derived(
 		!targeting
 			? null
-			: !targeting.country
+			: targeting.wildcard === 'embargo'
+				? 'player'
+				: !targeting.country
 				? 'country'
 				: targeting.wildcard === 'swap' && !targeting.give
 					? 'give'
@@ -158,6 +176,7 @@
 	});
 	const targetPrompt = $derived.by(() => {
 		if (!targeting) return '';
+		if (targetStage === 'player') return 'Pick a player: they get no Fame at the start of their next turn.';
 		if (targetStage === 'give') return `Now pick one of your countries to give in exchange for ${country(targeting.country!)}.`;
 		if (targetStage === 'category') return `Choose the category for ${nameOf(nextPlayerId(game))}’s turn (${country(targeting.country!)}).`;
 		switch (targeting.wildcard) {
@@ -293,6 +312,10 @@
 						return `${nameOf(e.player)} played Spy and looked at the next ${CONFIG.spyCards} cards.`;
 					case 'reverse':
 						return `${nameOf(e.player)} played Reverse: turn order changes direction.`;
+					case 'jackpot':
+						return `${nameOf(e.player)} played Jackpot: +${CONFIG.jackpotFame} Fame.`;
+					case 'embargo':
+						return `${nameOf(e.player)} played Embargo on ${nameOf(e.target ?? '')}: no Fame for them next turn.`;
 					default:
 						return `${nameOf(e.player)} played ${WILDCARD_NAMES[e.wildcard]}.`;
 				}
@@ -312,6 +335,27 @@
 				return `${nameOf(e.player)} chose ${CATEGORY_NAMES[e.category]} (KnowItAll).`;
 			case 'time-up':
 				return 'Time’s up! This is the last turn.';
+			case 'fame':
+				return e.embargoed ? `${nameOf(e.player)} gets no Fame this turn (Embargo).` : `${nameOf(e.player)} collects ⭐ ${e.amount} Fame.`;
+			case 'bought':
+				switch (e.item) {
+					case 'wildcard':
+						return `${nameOf(e.player)} bought a wildcard (⭐ ${e.cost})${e.wildcard ? `: ${WILDCARD_NAMES[e.wildcard]}` : ''}.`;
+					case 're-roll':
+						return `${nameOf(e.player)} re-rolled (⭐ ${e.cost}): ${e.category ? CATEGORY_NAMES[e.category] : 'a new category'}.`;
+					case 'extra-time':
+						return `${nameOf(e.player)} bought ${CONFIG.extraTimeSeconds} s extra time (⭐ ${e.cost}).`;
+				}
+				return null;
+			case 'offered':
+				return e.kind === 'passage'
+					? `${nameOf(e.player)} offers ${nameOf(e.to)} ⭐ ${e.fame} for a Passage.`
+					: `${nameOf(e.player)} offers ${nameOf(e.to)} ⭐ ${e.fame} for ${country(e.country ?? '')}.`;
+			case 'deal':
+				if (!e.accepted) return `${nameOf(e.to)} ${e.timedOut ? 'didn’t answer' : 'refused'} ${nameOf(e.player)}’s ${e.kind === 'passage' ? 'Passage' : 'Buy-out'} offer.`;
+				return e.kind === 'passage'
+					? `${nameOf(e.to)} accepted ⭐ ${e.fame}: ${nameOf(e.player)} may cross their countries (Passage).`
+					: `${nameOf(e.to)} sold ${country(e.country ?? '')} to ${nameOf(e.player)} for ⭐ ${e.fame}.`;
 			default:
 				return null;
 		}
@@ -362,7 +406,17 @@
 	const secondsLeft = $derived(answerSecondsLeft(game, now));
 	const answerFraction = $derived(
 		step.name === 'name'
-			? Math.max(0, Math.min(1, (step.paused ? step.paused.remainingMs : step.deadline - now) / ((purpose === 'defend' ? CONFIG.revolutionSeconds : game.settings.answerSeconds) * 1000)))
+				? Math.max(
+						0,
+						Math.min(
+							1,
+							(step.paused ? step.paused.remainingMs : step.deadline - now) /
+								((purpose === 'defend'
+									? CONFIG.revolutionSeconds
+									: game.settings.answerSeconds + (effects.extraTime && actor.id === current.id ? CONFIG.extraTimeSeconds : 0)) *
+									1000),
+						),
+					)
 			: 0,
 	);
 
@@ -372,7 +426,19 @@
 		order: game.turnOrder.indexOf(id) + 1,
 		online: online ? (online[id] ?? false) : undefined,
 		isMe: me === id,
+		income: withFame ? fameIncome(game, id, map) : null,
+		passages: (game.passages ?? []).filter((p) => p.player === id).map((p) => `${nameOf(p.through)} (${p.turnsLeft} ${p.turnsLeft === 1 ? 'turn' : 'turns'})`),
 	});
+
+	// ---------- Fame and the shop (section 9; Slow-paced and Infinite) ----------
+	const withFame = $derived(fameOn(game.settings));
+	/** The shop is open to the turn player on their turn: before drawing, picking, or while naming their own answer. */
+	const shopOpen = $derived(
+		withFame &&
+			(me === null || me === current.id) &&
+			(step.name === 'draw' || step.name === 'pick' || (step.name === 'name' && actor.id === current.id && purpose !== 'race' && purpose !== 'defend')),
+	);
+	const boxedIn = $derived(withFame && step.name === 'draw' && (me === null || me === current.id) && isBoxedIn(game, current.id, map));
 </script>
 
 <!-- The answer timer. Paused while the server searches: "Searching…", and no time is lost. -->
@@ -429,7 +495,7 @@
 				<span><b>{current.name}</b>’s turn</span>
 			{/if}
 		</div>
-		{#if game.settings.testMode}<span class="badge test" title="Everyone started with one of each wildcard">TEST MODE</span>{/if}
+		{#if game.settings.testMode}<span class="badge test" title="Everyone started with one of each wildcard and some Fame; no peace period">TEST MODE</span>{/if}
 		{#if game.direction === -1 && game.players.length > 2 && step.name !== 'over'}<span class="badge" title="Reverse was played">⟲ Turn order reversed</span>{/if}
 		<div class="clock" class:urgent={clockLeft(game, now) < 60_000} role="timer" aria-label="Game clock">
 			{#if game.timeUp && step.name !== 'over'}
@@ -493,7 +559,24 @@
 					<!-- Playing a card that targets something: pick on the board first -->
 					<h2>{WILDCARD_NAMES[targeting.wildcard]}</h2>
 					<p>{targetPrompt}</p>
-					{#if targetStage === 'category'}
+					{#if targetStage === 'player'}
+						<div class="buttons">
+							{#each targets?.players ?? [] as id (id)}
+								<button
+									type="button"
+									class="btn btn-player"
+									style:--colour={getPlayer(game, id).colour}
+									onclick={() => {
+										const t = targeting;
+										targeting = null;
+										if (t) onplay(t.player, t.wildcard, { player: id });
+									}}
+								>
+									<span class="dot" aria-hidden="true"></span>{nameOf(id)}
+								</button>
+							{/each}
+						</div>
+					{:else if targetStage === 'category'}
 						<div class="categories">
 							{#each targets?.categories ?? [] as c (c)}
 								<button type="button" class="category" style:--cat="var(--cat-{c})" onclick={() => targeting && finishTargeting(targeting, c)}>
@@ -506,6 +589,29 @@
 						<p class="muted">The ones you can pick are glowing on the map.</p>
 					{/if}
 					<button type="button" class="btn btn-ghost-dark" onclick={() => (targeting = null)}>Cancel (keep the card)</button>
+					{:else if step.name === 'offer'}
+						<!-- 4.8: a Passage or Buy-out offer waits for the neighbour -->
+						<h2>{step.kind === 'passage' ? 'Passage offer' : 'Buy-out offer'}</h2>
+						<p>
+							{nameOf(step.from)} offers {nameOf(step.to)} <b>⭐ {step.fame} Fame</b>
+							{step.kind === 'passage'
+								? `to cross ${nameOf(step.to)}’s countries for ${CONFIG.passageTurns} turns.`
+								: `for ${country(step.country ?? '')}.`}
+						</p>
+						{#if me === null || me === step.to}
+							<div class="buttons">
+								<button type="button" class="btn btn-accept" onclick={() => onrespond(step.to, true)}>
+									✓ Accept{me === null ? ` (${nameOf(step.to)})` : ''}
+								</button>
+								<button type="button" class="btn btn-reject" onclick={() => onrespond(step.to, false)}>
+									✗ Refuse{me === null ? ` (${nameOf(step.to)})` : ''}
+								</button>
+							</div>
+							<p class="muted small">No answer in time counts as a refusal.</p>
+						{:else}
+							<p class="muted">Waiting for {nameOf(step.to)} to accept or refuse…</p>
+						{/if}
+						{@render pauseTimer(step.deadline, CONFIG.offerSeconds)}
 				{:else if step.name === 'draw'}
 					{#if canAct}
 						<h2>
@@ -530,6 +636,9 @@
 						{/if}
 						{#if lastDraw?.player === current.id && lastDraw.card.kind === 'wildcard' && effects.played}
 							<p class="muted">You drew a wildcard: it goes to your hand. Draw again.</p>
+						{/if}
+						{#if boxedIn}
+							<BoxedIn {game} playerId={current.id} {map} {country} {nameOf} {onoffer} />
 						{/if}
 						<button type="button" class="btn btn-primary" onclick={doDraw}>Draw a card</button>
 					{:else}
@@ -670,6 +779,10 @@
 						<div class="timer-fill" style:width="{Math.min(100, (backUpLeft / CONFIG.backUpSeconds) * 100)}%"></div>
 						<span>{backUpLeft} s</span>
 					</div>
+				{/if}
+
+				{#if shopOpen && !targeting}
+					<Shop {game} playerId={current.id} owner={me === null ? `${current.name}’s` : 'Your'} {onbuy} />
 				{/if}
 
 				{#if handOwner && step.name !== 'over'}
@@ -919,6 +1032,18 @@
 		display: flex;
 		flex-wrap: wrap;
 		gap: 8px;
+	}
+	.btn-player {
+		display: inline-flex;
+		align-items: center;
+		gap: 6px;
+		background: #fff;
+		color: var(--color-ink);
+		border: 2px solid var(--color-line-strong);
+	}
+	.btn-player .dot {
+		width: 16px;
+		height: 16px;
 	}
 	.btn-ghost-dark {
 		background: none;

@@ -50,7 +50,7 @@
 		<div>
 			<p class="label">Room</p>
 			<h1 class="code">{room.code}</h1>
-			{#if room.settings.testMode}<p class="test-badge" title="Everyone starts with one of each wildcard">TEST MODE</p>{/if}
+			{#if room.settings.testMode}<p class="test-badge" title="Everyone starts with one of each wildcard and some Fame; no peace period">TEST MODE</p>{/if}
 		</div>
 		<div class="share">
 			<label class="field-label" for="share-link">Invite friends with this link</label>
@@ -170,7 +170,7 @@
 							checked={room.settings.testMode === true}
 							onchange={(e) => setting('testMode', e.currentTarget.checked)}
 						/>
-						<span>Test mode <small class="muted">(everyone starts with one of each wildcard; not a real game)</small></span>
+						<span>Test mode <small class="muted">(everyone starts with one of each wildcard and {CONFIG.testModeFame} Fame, no peace period; not a real game)</small></span>
 					</label>
 				{/if}
 			</fieldset>

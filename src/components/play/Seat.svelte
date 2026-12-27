@@ -2,7 +2,7 @@
 	// One player's place at the table: name in their colour, their empire, their
 	// wildcards, and their names box (rulebook 1.6: everyone can see it).
 	import { WILDCARD_NAMES } from '../../../shared/config';
-	import type { PlayerView } from '../../../shared/engine';
+	import type { FameIncome, PlayerView } from '../../../shared/engine';
 
 	interface Props {
 		/** As this screen may see them: other players' wildcards are hidden (rulebook 2.6). */
@@ -16,8 +16,40 @@
 		online?: boolean;
 		/** This seat belongs to whoever is looking. */
 		isMe?: boolean;
+		/** Slow-paced and Infinite (section 9): what they'd collect at the start of their next turn. Leave out with no Fame. */
+		income?: FameIncome | null;
+		/** 4.8: the Passages this player holds, e.g. "Ben (2 turns)". */
+		passages?: string[];
 	}
-	let { player, countries, chain, active, order, online, isMe = false }: Props = $props();
+	let { player, countries, chain, active, order, online, isMe = false, income = null, passages = [] }: Props = $props();
+
+	// A short "+4" / "−3" pop whenever this player's Fame changes.
+	let pop = $state<{ delta: number; key: number } | null>(null);
+	// Plain variables (not state), so this effect only reruns when the Fame changes.
+	let previous: number | null = null;
+	let pops = 0;
+	$effect(() => {
+		const fame = player.fame;
+		if (previous === null || fame === previous) {
+			previous = fame;
+			return;
+		}
+		pops += 1;
+		pop = { delta: fame - previous, key: pops };
+		previous = fame;
+		const timer = setTimeout(() => (pop = null), 1600);
+		return () => clearTimeout(timer);
+	});
+	const incomeTitle = $derived.by(() => {
+		if (!income) return '';
+		if (income.embargoed) return 'Embargo: no Fame at the start of their next turn';
+		const parts = [`${income.countries} for countries`, `${income.chain} for the chain`];
+		if (income.continents) parts.push(`${income.continents} for continents`);
+		if (income.attacks) parts.push(`${income.attacks} for attacks won`);
+		if (income.defences) parts.push(`${income.defences} for defences won`);
+		if (income.lostAll) parts.push(`${income.lostAll} for losing every country`);
+		return `Next turn: +${income.total} Fame (${parts.join(', ')})`;
+	});
 </script>
 
 <section
@@ -40,6 +72,28 @@
 		<span>chain <b>{chain}</b></span>
 		<span class="order">#{order} in turn order</span>
 	</p>
+	{#if income}
+		<!-- Fame (section 9), with a short animation when it changes -->
+		<p class="fame-row">
+			<span class="fame" title={incomeTitle} aria-label="{player.fame} Fame. {incomeTitle}">
+				{#key pop?.key}<span class="fame-value" class:bump={!!pop}>⭐ {player.fame}</span>{/key}
+				<span class="fame-label">Fame</span>
+				{#if pop}
+					{#key pop.key}
+						<span class="pop" class:minus={pop.delta < 0} aria-hidden="true">{pop.delta > 0 ? '+' : '−'}{Math.abs(pop.delta)}</span>
+					{/key}
+				{/if}
+			</span>
+			{#if income.embargoed}
+				<span class="tag embargo" title="Embargo: no Fame at the start of their next turn">🚫 Embargo</span>
+			{:else}
+				<span class="next" title={incomeTitle}>+{income.total} next turn</span>
+			{/if}
+		</p>
+	{/if}
+	{#each passages as passage (passage)}
+		<p class="tag passage" title="Passage (4.8): may claim on the other side of these countries">🚪 Passage through {passage}</p>
+	{/each}
 	{#if player.handSize > 0}
 		<!-- Your own wildcards by name; everyone else's only as a count (2.6: hands are secret). -->
 		<p class="hand" title="Wildcards in hand (playing them comes in a later phase)">
@@ -145,6 +199,95 @@
 	}
 	.order {
 		opacity: 0.8;
+	}
+	.fame-row {
+		margin: 0;
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 4px 10px;
+		font-size: var(--text-sm);
+	}
+	.fame {
+		position: relative;
+		display: inline-flex;
+		align-items: baseline;
+		gap: 4px;
+		background: #fff;
+		color: var(--color-ink);
+		border: 2px solid var(--color-gold);
+		border-radius: 999px;
+		padding: 0 10px;
+	}
+	.fame-value {
+		display: inline-block;
+		font-weight: var(--weight-bold);
+		font-variant-numeric: tabular-nums;
+	}
+	.fame-value.bump {
+		animation: bump 0.45s ease-out;
+	}
+	.fame-label {
+		font-size: 12px;
+	}
+	.pop {
+		position: absolute;
+		right: -6px;
+		top: -4px;
+		font-weight: var(--weight-bold);
+		color: #1a7f2a;
+		background: #fff;
+		border-radius: 999px;
+		padding: 0 6px;
+		box-shadow: 0 2px 6px rgb(0 0 0 / 0.3);
+		pointer-events: none;
+		animation: pop 1.6s ease-out forwards;
+	}
+	.pop.minus {
+		color: var(--color-danger);
+	}
+	@keyframes pop {
+		0% {
+			opacity: 0;
+			transform: translateY(4px) scale(0.8);
+		}
+		15% {
+			opacity: 1;
+			transform: translateY(-8px) scale(1.1);
+		}
+		70% {
+			opacity: 1;
+			transform: translateY(-14px) scale(1);
+		}
+		100% {
+			opacity: 0;
+			transform: translateY(-20px);
+		}
+	}
+	@keyframes bump {
+		40% {
+			transform: scale(1.25);
+		}
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.pop,
+		.fame-value.bump {
+			animation: none;
+		}
+	}
+	.next {
+		opacity: 0.85;
+	}
+	.tag {
+		margin: 0;
+		font-size: 12px;
+		font-weight: var(--weight-semibold);
+	}
+	.embargo {
+		background: #fff;
+		color: var(--color-danger);
+		border-radius: 999px;
+		padding: 0 8px;
 	}
 	.hand {
 		margin: 0;

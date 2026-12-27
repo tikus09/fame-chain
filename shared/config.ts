@@ -155,8 +155,13 @@ export const CONFIG = {
 	/** 6.4 Spy: how many upcoming cards you see. */
 	spyCards: 3,
 
-	/** Test mode (host setting): everyone starts with one of each wildcard. Set to false to hide the setting. */
+	/**
+	 * Test mode (host setting): everyone starts with one of each wildcard and some Fame,
+	 * and there's no peace period. Set to false to hide the setting.
+	 */
 	testModeAvailable: true,
+	/** Test mode: everyone starts with this much Fame, so the shop can be tried straight away. */
+	testModeFame: 50,
 
 	/** Online rooms: room codes are this long (1.2). */
 	roomCodeLength: 5,
@@ -164,9 +169,39 @@ export const CONFIG = {
 	/** 2.3 and 11: no hand limit. */
 	handLimit: Infinity,
 
-	/** 11: attack cost and reparations with Fame (Phase 7). */
+	/** 11: attack cost and reparations with Fame (Phase 7b). */
 	attackCostFame: 3,
 	reparationsFame: 3,
+
+	/** Section 9: the modes with Fame and the shop (Fast-paced has none). */
+	fameModes: ['slow', 'infinite'] as readonly string[],
+	/** 9.2: Fame income, collected at the start of each of your turns (continents: continentBonus below). */
+	fameIncome: {
+		perCountry: 1,
+		/** Each country in your chain (largest connected group) earns this much more. */
+		perChainCountry: 1,
+		perAttackWon: 2,
+		perDefenceWon: 2,
+	},
+	/** 9.7: you lost all your countries: this much Fame on your next turn. */
+	lostAllFame: 5,
+	/** 6.4 Jackpot: get this much Fame. */
+	jackpotFame: 5,
+
+	/** 9.6: shop prices in Fame. */
+	shopPrices: {
+		wildcard: 5,
+		're-roll': 2,
+		'extra-time': 1,
+	},
+	/** 9.6 Extra time: seconds added to this turn's answer (once per answer). */
+	extraTimeSeconds: 15,
+	/** 4.8 Passage: each accepted offer lets you cross that neighbour's countries for this many of your turns (this one included). */
+	passageTurns: 2,
+	/** 4.8 Passage and Buy-out: the neighbour has this long to accept (no answer counts as a refusal). */
+	offerSeconds: 20,
+	/** 4.8: at most this many Passage and Buy-out offers per turn, so nobody can stall the game. */
+	maxOffersPerTurn: 3,
 
 	/** 5.3: countries marked with a star are worth this many points. */
 	starredPoints: 2,

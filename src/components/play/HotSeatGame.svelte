@@ -6,7 +6,10 @@
 	import {
 		actingPlayerId,
 		arrangeSpy,
+		buy,
 		canPlayWildcard,
+		makeOffer,
+		respondOffer,
 		chooseCategory,
 		currentPlayerId,
 		draw,
@@ -89,6 +92,9 @@
 	onplay={(playerId, wildcard, choices) => run(playWildcard(game, playerId, wildcard, ctx(), choices))}
 	onarrange={(order) => run(arrangeSpy(game, currentPlayerId(game), order, ctx()))}
 	oncategory={(category) => run(chooseCategory(game, currentPlayerId(game), category, ctx()))}
+	onbuy={(item) => run(buy(game, currentPlayerId(game), item, ctx()))}
+	onoffer={(offer) => run(makeOffer(game, currentPlayerId(game), offer, ctx()))}
+	onrespond={(playerId, accept) => run(respondOffer(game, playerId, accept, ctx()))}
 	{anytimePlayers}
 >
 	{#snippet actions()}

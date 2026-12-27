@@ -1,7 +1,7 @@
 // Tests for shared/room.ts: joining, seats, the lobby, starting, voting, timers and reconnecting.
 import { describe, expect, it } from 'vitest';
 import { CATEGORIES, CONFIG, WILDCARDS, type Category } from '../shared/config';
-import { currentPlayerId, getPlayer, passTurn, type Ctx, type MapData } from '../shared/engine';
+import { currentPlayerId, getPlayer, passTurn, PLAYABLE_WILDCARDS, type Ctx, type MapData } from '../shared/engine';
 import {
 	act,
 	finishCheck,
@@ -705,7 +705,7 @@ describe('Phase 6b wildcards and test mode in a room', () => {
 		room = ok(send(room, ANNA, { t: 'settings', settings }));
 		expect(room.settings.testMode).toBe(true);
 		room = ok(send(room, ANNA, { t: 'start' }, startCtx()));
-		expect(getPlayer(room.game!, 'p2').hand.length).toBe(12);
+		expect(getPlayer(room.game!, 'p2').hand.length).toBe(PLAYABLE_WILDCARDS.length);
 		// Still secret: Anna sees only her own
 		expect(viewFor(room, ANNA.id).game!.players[1].hand).toBeNull();
 		// Switching it off drops it
@@ -802,5 +802,54 @@ describe('Phase 6b wildcards and test mode in a room', () => {
 		room = advance(room, ctx(T0 + 30_000));
 		expect(room.game!.owners.A).toBeUndefined();
 		expect(turnUser(room)).toBe(BEN.id);
+	});
+});
+
+describe('Phase 7a: Fame, the shop and offers in a room', () => {
+	const withGame = (room: RoomState, change: (g: NonNullable<RoomState['game']>) => NonNullable<RoomState['game']>): RoomState => ({
+		...room,
+		game: change(room.game!),
+	});
+	const setFame = (room: RoomState, playerId: string, fame: number) =>
+		withGame(room, (g) => ({ ...g, players: g.players.map((p) => (p.id === playerId ? { ...p, fame } : p)) }));
+
+	it('buy: checked by the server and shown to everyone; a bought wildcard stays secret', () => {
+		let room = setFame(game(BEN), 'p1', 6);
+		expect(send(room, BEN, { t: 'buy', item: 'wildcard' }).error).toMatch(/your own turn/);
+		room = ok(send(room, ANNA, { t: 'buy', item: 'wildcard' }));
+		expect(getPlayer(room.game!, 'p1').fame).toBe(1);
+		expect(getPlayer(room.game!, 'p1').hand).toHaveLength(1);
+		expect(viewFor(room, BEN.id).game!.log.at(-1)).toMatchObject({ type: 'bought', item: 'wildcard', cost: 5 });
+		expect(viewFor(room, BEN.id).game!.log.at(-1)).not.toHaveProperty('wildcard');
+		expect(send(room, ANNA, { t: 'buy', item: 'wildcard' }).error).toMatch(/need 5 Fame/);
+		expect(send(room, ANNA, { t: 'buy', item: 'nonsense' as never }).error).toBeTruthy();
+	});
+
+	it('Passage: the boxed-in player offers, the neighbour answers; the offer is on the alarm', () => {
+		// Anna owns A, Ben owns B: Anna is boxed in.
+		let room = setFame(withGame(game(BEN), (g) => ({ ...g, owners: { A: 'p1', B: 'p2' } })), 'p1', 5);
+		room = ok(send(room, ANNA, { t: 'offer', kind: 'passage', to: 'p2', fame: 2 }));
+		expect(room.game!.step).toMatchObject({ name: 'offer', to: 'p2' });
+		expect(nextAlarm(room)).toBe(T0 + CONFIG.offerSeconds * 1000);
+		expect(send(room, ANNA, { t: 'respond', accept: true }).error).toMatch(/isn’t for you/);
+		room = ok(send(room, BEN, { t: 'respond', accept: true }, ctx(T0 + 1000)));
+		expect(getPlayer(room.game!, 'p2').fame).toBe(2);
+		expect(room.game!.passages).toEqual([{ player: 'p1', through: 'p2', turnsLeft: CONFIG.passageTurns }]);
+	});
+
+	it('an offer nobody answers is refused when the time runs out', () => {
+		let room = setFame(withGame(game(BEN), (g) => ({ ...g, owners: { A: 'p1', B: 'p2' } })), 'p1', 5);
+		room = ok(send(room, ANNA, { t: 'offer', kind: 'buyout', to: 'p2', fame: 3, country: 'B' }));
+		room = advance(room, ctx(T0 + CONFIG.offerSeconds * 1000));
+		expect(room.game!.step).toEqual({ name: 'draw' });
+		expect(room.game!.owners.B).toBe('p2');
+		expect(getPlayer(room.game!, 'p1').fame).toBe(5);
+	});
+
+	it('Embargo is played on a player', () => {
+		let room = withGame(game(BEN), (g) => ({ ...g, players: g.players.map((p) => (p.id === 'p1' ? { ...p, hand: ['embargo'] } : p)) }));
+		expect(send(room, ANNA, { t: 'play', wildcard: 'embargo' }).error).toMatch(/Choose a player/);
+		room = ok(send(room, ANNA, { t: 'play', wildcard: 'embargo', player: 'p2' }));
+		expect(getPlayer(room.game!, 'p2').embargoed).toBe(true);
 	});
 });
