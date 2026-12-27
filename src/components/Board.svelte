@@ -32,9 +32,11 @@
 		src?: string;
 		/** Small markers on countries, e.g. a Fortress with the rounds left: code → { icon, text, label }. */
 		badges?: Record<string, { icon: string; text: string; label: string }>;
+		/** Countries outlined for everyone, e.g. an attack: 'target' (red) and 'attacker' (dashed). */
+		highlights?: Record<string, 'target' | 'attacker'>;
 	}
 
-	let { owners = {}, selectable, onpick, ownerNames = {}, src = '/assets/map/board.json', badges = {} }: Props = $props();
+	let { owners = {}, selectable, onpick, ownerNames = {}, src = '/assets/map/board.json', badges = {}, highlights = {} }: Props = $props();
 
 	let board = $state<BoardData | null>(null);
 	let failed = $state(false);
@@ -304,6 +306,16 @@
 					{/each}
 				</g>
 			{/if}
+			<!-- Attacks: the country under attack in red, the attacker's countries next to it dashed. -->
+			{#if Object.keys(highlights).length > 0}
+				<g class="highlights" pointer-events="none">
+					{#each board.countries as country (country.code)}
+						{#if highlights[country.code]}
+							<path class={highlights[country.code]} d={country.d} fill-rule="evenodd" vector-effect="non-scaling-stroke" />
+						{/if}
+					{/each}
+				</g>
+			{/if}
 			{#each Object.entries(badges) as [code, badge] (code)}
 				{#if centres[code]}
 					{@const [x, y] = centres[code]}
@@ -394,6 +406,27 @@
 		}
 	}
 
+	.highlights path {
+		fill: none;
+		stroke-linejoin: round;
+	}
+	.highlights .target {
+		fill: #d9153b;
+		fill-opacity: 0.35;
+		stroke: #d9153b;
+		stroke-width: 5;
+		animation: target 1s ease-in-out infinite;
+	}
+	.highlights .attacker {
+		stroke: #000;
+		stroke-width: 4;
+		stroke-dasharray: 8 5;
+	}
+	@keyframes target {
+		50% {
+			fill-opacity: 0.12;
+		}
+	}
 	.badge rect {
 		fill: #fff;
 		stroke: #000;
@@ -475,7 +508,8 @@
 			transition: none;
 		}
 		.flash,
-		.selectable path {
+		.selectable path,
+		.highlights .target {
 			animation: none;
 		}
 	}

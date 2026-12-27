@@ -10,11 +10,19 @@
 	import WildcardHand from './WildcardHand.svelte';
 	import Shop from './Shop.svelte';
 	import BoxedIn from './BoxedIn.svelte';
+	import Duel from './Duel.svelte';
+	import { DEFENCE_NAMES, SHOP_INFO } from './shop-info';
 	import { CATEGORIES, CATEGORY_HINTS, CATEGORY_NAMES, CONFIG, WILDCARD_NAMES, type Category, type WildcardId } from '../../../shared/config';
 	import {
 		actingPlayerId,
 		nextPlayerId,
 		wildcardTargets,
+		attackProblem,
+		attackTargets,
+		attackCost,
+		attacksAllowed,
+		duelSecondsFor,
+		freeAttackAllowed,
 		type AnswerCategory,
 		type WildcardChoices,
 		answerSecondsLeft,
@@ -61,7 +69,15 @@
 		/** KnowItAll: the category chosen. */
 		oncategory: (category: Category) => void;
 		/** 9.6: buy something in the shop (the turn player). */
-		onbuy: (item: ShopItemId) => void;
+		onbuy: (playerId: string, item: ShopItemId, country?: string) => void;
+		/** 7, 9.4: the turn player attacks a country with Fame (or 9.7's free attack). */
+		onattack: (country: string, free: boolean) => void;
+		/** 9.3 Scouts: the attacker picks the duel's category. */
+		onscout: (category: Category) => void;
+		/** Duel: the player whose go it is gives up. */
+		ongiveup: (playerId: string) => void;
+		/** After attacking: end the turn. */
+		onendturn: () => void;
 		/** 4.8: the boxed-in turn player offers a neighbour Fame for a Passage or Buy-out. */
 		onoffer: (offer: Offer) => void;
 		/** 4.8: the neighbour (playerId) accepts or refuses. */
@@ -100,6 +116,10 @@
 		onbuy,
 		onoffer,
 		onrespond,
+		onattack,
+		onscout,
+		ongiveup,
+		onendturn,
 		anytimePlayers = [],
 		race,
 		name,
@@ -140,7 +160,7 @@
 	// ---------- Playing a card that targets something (Fortress, Revolution, Swap, Sabotage) ----------
 	// The player picks on the board (and, for Sabotage, a category) before the card is played.
 	type Targeting = { player: string; wildcard: WildcardId; country?: string; give?: string };
-	const TARGETED: readonly WildcardId[] = ['fortress', 'revolution', 'swap', 'sabotage', 'embargo'];
+	const TARGETED: readonly WildcardId[] = ['fortress', 'revolution', 'swap', 'sabotage', 'embargo', 'attack', 'navy'];
 	let targeting = $state<Targeting | null>(null);
 	const targets = $derived(targeting ? wildcardTargets(game, targeting.player, targeting.wildcard, map) : null);
 	const targetStage = $derived(
@@ -167,7 +187,7 @@
 	function targetPick(code: string) {
 		if (!targeting) return;
 		const t: Targeting = targetStage === 'give' ? { ...targeting, give: code } : { ...targeting, country: code };
-		const done = t.wildcard === 'fortress' || t.wildcard === 'revolution' || (t.wildcard === 'swap' && t.give);
+		const done = t.wildcard === 'fortress' || t.wildcard === 'revolution' || t.wildcard === 'attack' || t.wildcard === 'navy' || (t.wildcard === 'swap' && t.give);
 		if (done) finishTargeting(t);
 		else targeting = t;
 	}
@@ -184,6 +204,10 @@
 				return `Pick one of your countries to protect for ${CONFIG.fortressRounds} rounds.`;
 			case 'revolution':
 				return 'Pick a country another player owns.';
+			case 'attack':
+				return 'Pick a country to attack: another player’s, next to yours. The duel starts after a short pause.';
+			case 'navy':
+				return 'Pick a country to attack: any country another player owns. The duel starts after a short pause.';
 			case 'swap':
 				return 'Pick the country you want (one another player owns).';
 			default:
@@ -204,25 +228,51 @@
 
 	// ---------- Pauses and races ----------
 	const secondsTo = (deadline: number) => Math.max(0, Math.ceil((deadline - now) / 1000));
-	const badges = $derived(
-		Object.fromEntries(
-			Object.entries(game.fortresses ?? {}).map(([code, f]) => [
-				code,
-				{
-					icon: '🏰',
-					text: String(f.roundsLeft),
-					label: `Fortress: ${country(code)} is protected for ${f.roundsLeft} more ${f.roundsLeft === 1 ? 'round' : 'rounds'}`,
-				},
-			]),
-		),
-	);
+	const badges = $derived.by(() => {
+		const out: Record<string, { icon: string; text: string; label: string }> = {};
+		// 9.5 defences: 🧱 Wall, 🛡️ Fort, 🏯 Castle
+		for (const [code, level] of Object.entries(game.defences ?? {})) {
+			const d = (['wall', 'fort', 'castle'] as const)[level - 1];
+			out[code] = { icon: SHOP_INFO[d].icon, text: String(level), label: `${DEFENCE_NAMES[level]} on ${country(code)}: ${level} ${level === 1 ? 'skip' : 'skips'} in a duel` };
+		}
+		for (const [code, f] of Object.entries(game.fortresses ?? {})) {
+			const label = `Fortress: ${country(code)} is protected for ${f.roundsLeft} more ${f.roundsLeft === 1 ? 'round' : 'rounds'}`;
+			out[code] = out[code] ? { icon: '🏰' + out[code].icon, text: `${f.roundsLeft}`, label: `${label}. ${out[code].label}` } : { icon: '🏰', text: String(f.roundsLeft), label };
+		}
+		if (game.attack) out[game.attack.country] = { icon: '⚔️', text: '', label: `${nameOf(game.attack.attacker)} attacks ${country(game.attack.country)}` };
+		return out;
+	});
+	/** 7: everyone sees the attack: the country under attack, and the attacker's countries next to it. */
+	const highlights = $derived.by(() => {
+		const a = game.attack;
+		if (!a) return {};
+		const out: Record<string, 'target' | 'attacker'> = { [a.country]: 'target' };
+		for (const n of map.neighbours[a.country] ?? []) if (game.owners[n] === a.attacker) out[n] = 'attacker';
+		return out;
+	});
+
+	/** Section 9: Fame, the shop and attacks with Fame (Slow-paced and Infinite). */
+	const withFame = $derived(fameOn(game.settings));
+
+	// ---------- Attacking with Fame (9.4) or 9.7's free attack ----------
+	let attacking = $state<null | 'fame' | 'free'>(null);
+	$effect(() => {
+		if (step.name !== 'draw') attacking = null;
+	});
+	const attackWhy = $derived(withFame ? attackProblem(game, current.id, map, 'fame') : 'Attacks with Fame are only in Slow-paced and Infinite.');
+	const freeAttack = $derived(step.name === 'draw' && freeAttackAllowed(game, current.id, map) && attackProblem(game, current.id, map, 'free') === null);
+	const attackChoices = $derived(attacking ? attackTargets(game, current.id, map, attacking) : []);
+	/** After an attack this turn (Blitzkrieg may allow another): no claim. */
+	const attackedThisTurn = $derived((effects.attacks ?? 0) > 0);
 
 	const owners = $derived(Object.fromEntries(Object.entries(game.owners).map(([code, id]) => [code, getPlayer(game, id).colour])));
 	const ownerNames = $derived(Object.fromEntries(Object.entries(game.owners).map(([code, id]) => [code, nameOf(id)])));
 	const claimable = $derived(step.name === 'pick' ? claimableCountries(game, current.id, map) : []);
 	// Only the player picking sees the glowing choices; everyone sees the country being named.
 	const selectable = $derived(
-		targetStage === 'country'
+		attacking
+			? attackChoices
+			: targetStage === 'country'
 			? (targets?.countries ?? [])
 			: targetStage === 'give'
 				? (targets?.give ?? [])
@@ -269,7 +319,10 @@
 			const c = step.category as Category;
 			return { src: cardSrc(c), alt: CATEGORY_NAMES[c] };
 		}
-		if (step.name === 'shield') return { src: `/assets/cards/wildcards/wild-${step.action}.svg`, alt: `Wildcard: ${WILDCARD_NAMES[step.action]}` };
+		if (step.name === 'shield') {
+			const w = step.action === 'attack' && game.attack?.via === 'navy' ? 'navy' : step.action;
+			return { src: `/assets/cards/wildcards/wild-${w}.svg`, alt: `Wildcard: ${WILDCARD_NAMES[w]}` };
+		}
 		if (step.name === 'race') return { src: '/assets/cards/wildcards/wild-open-season.svg', alt: 'Wildcard: Open Season' };
 		return null;
 	});
@@ -283,7 +336,9 @@
 			case 'claimed':
 				return `${nameOf(e.player)} claimed ${country(e.country)} with ${e.person} (${catName(e.category)}).`;
 			case 'failed':
-				return e.reason === 'time'
+				return e.reason === 'passed'
+					? `${nameOf(e.player)} gave up on ${country(e.country)}.`
+					: e.reason === 'time'
 					? `${nameOf(e.player)} ran out of time on ${country(e.country)}. It’s still free.`
 					: `${e.person} was rejected for ${country(e.country)}. ${country(e.country)} is still free.`;
 			case 'drew':
@@ -299,7 +354,9 @@
 			case 'played':
 				switch (e.wildcard) {
 					case 'shield':
-						return null; // the "shielded" line says it
+					case 'attack':
+					case 'navy':
+						return null; // the "shielded" / "attack" lines say it
 					case 'revolution':
 						return `${nameOf(e.player)} played Revolution on ${country(e.country ?? '')}.`;
 					case 'swap':
@@ -320,7 +377,22 @@
 						return `${nameOf(e.player)} played ${WILDCARD_NAMES[e.wildcard]}.`;
 				}
 			case 'shielded':
-				return `${nameOf(e.player)} played Shield: the ${e.action === 'revolution' ? 'Revolution' : 'Swap'} on ${country(e.country)} is cancelled.`;
+				return `${nameOf(e.player)} played Shield: the ${e.action === 'revolution' ? 'Revolution' : e.action === 'swap' ? 'Swap' : 'attack'} on ${country(e.country)} is cancelled.`;
+			case 'attack':
+				return `⚔️ ${nameOf(e.player)} attacks ${nameOf(e.defender)}’s ${country(e.country)}${
+					e.via === 'fame' ? ` (⭐ ${e.cost})` : e.via === 'free' ? ' (free attack)' : ` with the ${WILDCARD_NAMES[e.via]} card${e.cost ? ` (⭐ ${e.cost} for the Castle)` : ''}`
+				}.`;
+			case 'duel-category':
+				return `Duel for ${country(e.country)}: ${CATEGORY_NAMES[e.category]}${e.scouted ? ' (Scouts)' : ''}.`;
+			case 'duel-skip':
+				return `${nameOf(e.player)} used a skip in the duel for ${country(e.country)}.`;
+			case 'attack-result': {
+				const how =
+					e.reason === 'time' ? ` ran out of time` : e.reason === 'passed' ? ` gave up` : `’s answer${e.person ? ` “${e.person}”` : ''} was rejected`;
+				return e.winner === e.player
+					? `⚔️ ${nameOf(e.player)} conquered ${country(e.country)} from ${nameOf(e.defender)}: ${nameOf(e.loser)}${how}.${e.defences ? ` It keeps a ${DEFENCE_NAMES[e.defences]}.` : ''}`
+					: `🛡️ ${nameOf(e.defender)} held ${country(e.country)}: ${nameOf(e.loser)}${how}.${e.reparations ? ` Reparations: ⭐ ${e.reparations}.` : ''}`;
+			}
 			case 'defended':
 				return `${nameOf(e.player)} kept ${country(e.country)} with ${e.person}.`;
 			case 'revolted':
@@ -345,8 +417,15 @@
 						return `${nameOf(e.player)} re-rolled (⭐ ${e.cost}): ${e.category ? CATEGORY_NAMES[e.category] : 'a new category'}.`;
 					case 'extra-time':
 						return `${nameOf(e.player)} bought ${CONFIG.extraTimeSeconds} s extra time (⭐ ${e.cost}).`;
+					case 'wall':
+					case 'fort':
+					case 'castle':
+						return `${nameOf(e.player)} built a ${SHOP_INFO[e.item].name} on ${country(e.country ?? '')} (⭐ ${e.cost}).`;
+					case 'reinforcements':
+						return `${nameOf(e.player)} sent Reinforcements to ${country(e.country ?? '')} (⭐ ${e.cost}): 1 extra skip.`;
+					default:
+						return `${nameOf(e.player)} bought ${SHOP_INFO[e.item].name} (⭐ ${e.cost}).`;
 				}
-				return null;
 			case 'offered':
 				return e.kind === 'passage'
 					? `${nameOf(e.player)} offers ${nameOf(e.to)} ⭐ ${e.fame} for a Passage.`
@@ -375,7 +454,12 @@
 
 	const doDraw = () => canAct && step.name === 'draw' && ondraw();
 	function doPick(code: string) {
-		if (targetStage === 'country' || targetStage === 'give') targetPick(code);
+		if (attacking) {
+			if (!attackChoices.includes(code)) return;
+			const free = attacking === 'free';
+			attacking = null;
+			onattack(code, free);
+		} else if (targetStage === 'country' || targetStage === 'give') targetPick(code);
 		else if (canAct && step.name === 'pick') onpick(code);
 	}
 	function doName(event: SubmitEvent) {
@@ -411,7 +495,9 @@
 						Math.min(
 							1,
 							(step.paused ? step.paused.remainingMs : step.deadline - now) /
-								((purpose === 'defend'
+								((purpose === 'duel'
+									? duelSecondsFor(game, actor.id)
+									: purpose === 'defend'
 									? CONFIG.revolutionSeconds
 									: game.settings.answerSeconds + (effects.extraTime && actor.id === current.id ? CONFIG.extraTimeSeconds : 0)) *
 									1000),
@@ -431,12 +517,11 @@
 	});
 
 	// ---------- Fame and the shop (section 9; Slow-paced and Infinite) ----------
-	const withFame = $derived(fameOn(game.settings));
 	/** The shop is open to the turn player on their turn: before drawing, picking, or while naming their own answer. */
 	const shopOpen = $derived(
 		withFame &&
 			(me === null || me === current.id) &&
-			(step.name === 'draw' || step.name === 'pick' || (step.name === 'name' && actor.id === current.id && purpose !== 'race' && purpose !== 'defend')),
+			(step.name === 'draw' || step.name === 'pick' || (step.name === 'name' && actor.id === current.id && purpose !== 'race' && purpose !== 'defend' && purpose !== 'duel')),
 	);
 	/** 4.8: the player picking holds a Passage: say so where they pick. */
 	const passageHint = $derived.by(() => {
@@ -469,8 +554,11 @@
 		{:else if purpose === 'swap'}
 			<h2>Swap: {catName(step.category)} from {country(step.country)}</h2>
 			<p class="backup-note">If it’s accepted, {current.name} trades {country(step.give ?? '')} for {country(step.country)}.</p>
-		{:else if purpose === 'race'}
-			<h2>Open Season: {country(step.country)}</h2>
+			{:else if purpose === 'duel'}
+				<h2>⚔️ Duel: {catName(step.category)} from {country(step.country)}</h2>
+				<p class="backup-note">{actor.id === me || me === null ? `${actor.name}: your go` : `${actor.name}’s go`} ({duelSecondsFor(game, actor.id)} s per answer).</p>
+			{:else if purpose === 'race'}
+				<h2>Open Season: {country(step.country)}</h2>
 			<p class="backup-note">
 				{actor.name}’s go (any category).{step.queue?.length ? ` Next: ${step.queue.map(nameOf).join(', ')}.` : ''}
 			</p>
@@ -530,7 +618,7 @@
 		</div>
 
 		<div class="board">
-			<Board {owners} {ownerNames} {selectable} {badges} onpick={doPick} />
+			<Board {owners} {ownerNames} {selectable} {badges} {highlights} onpick={doPick} />
 		</div>
 
 		<!-- The deck and the turn, at the bottom like the mockup. -->
@@ -617,6 +705,29 @@
 							<p class="muted">Waiting for {nameOf(step.to)} to accept or refuse…</p>
 						{/if}
 						{@render pauseTimer(step.deadline, CONFIG.offerSeconds)}
+					{:else if step.name === 'draw' && attacking}
+					<!-- 9.4: attack with Fame (or 9.7's free attack): pick the country on the map -->
+					<h2>⚔️ {attacking === 'free' ? 'Free attack' : 'Attack'}</h2>
+					<p>
+						{attacking === 'free'
+							? 'Pick any country with no defences. It costs nothing.'
+							: `Pick a country to attack (glowing): another player’s, next to yours${game.players.find((p) => p.id === current.id)?.upgrades?.includes('navy') ? ' or anywhere (Navy)' : ''}. It costs ⭐ ${CONFIG.attackCostFame}, ${CONFIG.attackCostFame + CONFIG.castleAttackExtra} for a Castle.`}
+					</p>
+					<p class="muted small">The duel starts after a short pause (the owner may play Shield).</p>
+					<button type="button" class="btn btn-ghost-dark" onclick={() => (attacking = null)}>Cancel</button>
+				{:else if step.name === 'draw' && attackedThisTurn}
+					<!-- 9.3 Blitzkrieg: a second attack, or end the turn (no claim after attacking) -->
+					{#if canAct}
+						<h2>⚡ Blitzkrieg: attack again?</h2>
+						<p>You can make {attacksAllowed(game, current.id) - (effects.attacks ?? 0)} more attack this turn, or end your turn.</p>
+						<div class="buttons">
+							<button type="button" class="btn btn-primary" disabled={attackWhy !== null} title={attackWhy ?? ''} onclick={() => (attacking = 'fame')}>⚔️ Attack again (⭐ {CONFIG.attackCostFame})</button>
+							<button type="button" class="btn btn-ghost-dark" onclick={onendturn}>End my turn</button>
+						</div>
+						{#if attackWhy}<p class="muted small">{attackWhy}</p>{/if}
+					{:else}
+						<h2>{current.name} may attack again (Blitzkrieg)…</h2>
+					{/if}
 				{:else if step.name === 'draw'}
 					{#if canAct}
 						<h2>
@@ -645,7 +756,18 @@
 						{#if boxedIn}
 							<BoxedIn {game} playerId={current.id} {map} {country} {nameOf} {onoffer} />
 						{/if}
-						<button type="button" class="btn btn-primary" onclick={doDraw}>Draw a card</button>
+						<div class="buttons">
+							<button type="button" class="btn btn-primary" onclick={doDraw}>Draw a card</button>
+							{#if withFame}
+								<button type="button" class="btn btn-attack" disabled={attackWhy !== null} title={attackWhy ?? 'Attack instead of claiming'} onclick={() => (attacking = 'fame')}>
+									⚔️ Attack (⭐ {CONFIG.attackCostFame})
+								</button>
+							{/if}
+							{#if freeAttack}
+								<button type="button" class="btn btn-attack" onclick={() => (attacking = 'free')}>⚔️ Free attack</button>
+							{/if}
+						</div>
+						{#if withFame && attackWhy}<p class="muted small">Attack: {attackWhy}</p>{/if}
 					{:else}
 						<h2>Waiting for {current.name} to draw a card…</h2>
 						{#if online && !online[current.id]}
@@ -689,12 +811,21 @@
 					{/if}
 				{:else if step.name === 'shield'}
 					<!-- 6.4 Shield: a short pause whenever Revolution or Swap targets a country -->
-					<h2>{WILDCARD_NAMES[step.action]} on {country(step.country)}!</h2>
-					<p>
-						{nameOf(step.by)} targets {nameOf(step.owner)}’s {country(step.country)}{step.action === 'swap' && step.give
-							? `, offering ${country(step.give)}`
-							: ''}.
-					</p>
+					{#if step.action === 'attack'}
+						<h2>⚔️ {nameOf(step.by)} attacks {country(step.country)}!</h2>
+						<p>
+							{nameOf(step.by)} challenges {nameOf(step.owner)}’s {country(step.country)} to a duel{game.defences?.[step.country]
+								? ` (it has a ${DEFENCE_NAMES[game.defences[step.country]]})`
+								: ''}.
+						</p>
+					{:else}
+						<h2>{WILDCARD_NAMES[step.action]} on {country(step.country)}!</h2>
+						<p>
+							{nameOf(step.by)} targets {nameOf(step.owner)}’s {country(step.country)}{step.action === 'swap' && step.give
+								? `, offering ${country(step.give)}`
+								: ''}.
+						</p>
+					{/if}
 					<p class="muted">A moment for {nameOf(step.owner)} to play Shield, if they hold it.</p>
 					{#each anytimePlayers as id (id)}
 						<button type="button" class="btn btn-primary" onclick={() => onplay(id, 'shield')}>
@@ -708,6 +839,22 @@
 					<p>Everyone: name anyone famous from {country(step.country)} (any category). The first accepted answer wins it.</p>
 					{@render race?.()}
 					{@render pauseTimer(step.deadline, game.settings.answerSeconds)}
+				{:else if step.name === 'scout'}
+					<!-- 9.3 Scouts: the attacker picks the duel's category -->
+					<h2>🔭 Scouts: pick the duel’s category</h2>
+					{#if me === null || me === game.attack?.attacker}
+						<div class="categories">
+							{#each step.categories as c (c)}
+								<button type="button" class="category" style:--cat="var(--cat-{c})" onclick={() => onscout(c)}>
+									<img src={cardSrc(c)} alt="" width="630" height="880" />
+									<span>{CATEGORY_NAMES[c]}</span>
+								</button>
+							{/each}
+						</div>
+					{:else}
+						<p>{nameOf(game.attack?.attacker ?? current.id)} is choosing the duel’s category.</p>
+					{/if}
+					{@render pauseTimer(step.deadline, CONFIG.scoutsSeconds)}
 				{:else if step.name === 'choose'}
 					<!-- KnowItAll: choose any category instead of drawing -->
 					<h2>KnowItAll: choose a category</h2>
@@ -765,6 +912,7 @@
 					{@render answerTimer()}
 				{:else if step.name === 'check'}
 					{#if backUpTry}<p class="backup-note">{actor.name}’s Back-Up try</p>{/if}
+					{#if purpose === 'duel'}<p class="backup-note">⚔️ Duel: {actor.name}’s answer</p>{/if}
 					{#if purpose === 'defend' || purpose === 'revolt' || purpose === 'swap' || purpose === 'race'}
 						<p class="backup-note">
 							{purpose === 'defend' ? 'Revolution: the owner’s answer' : purpose === 'revolt' ? 'Revolution' : purpose === 'swap' ? 'Swap' : 'Open Season'}
@@ -786,8 +934,12 @@
 					</div>
 				{/if}
 
-				{#if shopOpen && !targeting}
-					<Shop {game} playerId={current.id} owner={me === null ? `${current.name}’s` : 'Your'} {onbuy} />
+				{#if game.attack && (step.name === 'name' || step.name === 'check' || step.name === 'scout') }
+					<Duel {game} {me} {nameOf} {country} {ongiveup} onreinforce={(id) => onbuy(id, 'reinforcements')} />
+				{/if}
+
+				{#if shopOpen && !targeting && !attacking}
+					<Shop {game} playerId={current.id} owner={me === null ? `${current.name}’s` : 'Your'} {country} onbuy={(item, code) => onbuy(current.id, item, code)} />
 				{/if}
 
 				{#if handOwner && step.name !== 'over'}
@@ -1037,6 +1189,14 @@
 		display: flex;
 		flex-wrap: wrap;
 		gap: 8px;
+	}
+	.btn-attack {
+		background: #d9153b;
+		color: #fff;
+		border: 2px solid #7a0b20;
+	}
+	.btn-attack:disabled {
+		opacity: 0.55;
 	}
 	.btn-player {
 		display: inline-flex;

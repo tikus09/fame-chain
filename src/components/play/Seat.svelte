@@ -3,6 +3,7 @@
 	// wildcards, and their names box (rulebook 1.6: everyone can see it).
 	import { WILDCARD_NAMES } from '../../../shared/config';
 	import type { FameIncome, PlayerView } from '../../../shared/engine';
+	import { SHOP_INFO } from './shop-info';
 
 	interface Props {
 		/** As this screen may see them: other players' wildcards are hidden (rulebook 2.6). */
@@ -89,6 +90,14 @@
 			{:else}
 				<span class="next" title={incomeTitle}>+{income.total} next turn</span>
 			{/if}
+		</p>
+	{/if}
+	{#if player.upgrades?.length}
+		<!-- 9.3 army upgrades -->
+		<p class="upgrades" aria-label="Army upgrades: {player.upgrades.map((u) => SHOP_INFO[u].name).join(', ')}">
+			{#each player.upgrades as u (u)}
+				<span class="upgrade" title="{SHOP_INFO[u].name}: {SHOP_INFO[u].text}">{SHOP_INFO[u].icon} {SHOP_INFO[u].name}</span>
+			{/each}
 		</p>
 	{/if}
 	{#each passages as passage (passage)}
@@ -274,6 +283,19 @@
 		.fame-value.bump {
 			animation: none;
 		}
+	}
+	.upgrades {
+		margin: 0;
+		display: flex;
+		flex-wrap: wrap;
+		gap: 4px;
+	}
+	.upgrade {
+		font-size: 12px;
+		font-weight: var(--weight-semibold);
+		background: rgb(0 0 0 / 0.25);
+		border-radius: 999px;
+		padding: 0 8px;
 	}
 	.next {
 		opacity: 0.85;

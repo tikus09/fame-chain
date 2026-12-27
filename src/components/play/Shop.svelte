@@ -1,9 +1,19 @@
 <script lang="ts">
 	// The shop (rulebook 9.6), opened with a button on your turn in Slow-paced and
 	// Infinite. Every item shows its price; Buy is only active when the rules allow it
-	// right now (the server checks again). Army upgrades and defences come with attacks.
+	// right now (the server checks again). Reinforcements are bought in the duel panel.
 	import { CONFIG } from '../../../shared/config';
-	import { SHOP_ITEMS, shopPrice, shopProblem, type GameView, type ShopItemId } from '../../../shared/engine';
+	import {
+		DEFENCES,
+		UPGRADES,
+		defenceTargets,
+		shopPrice,
+		shopProblem,
+		type DefenceId,
+		type GameView,
+		type ShopItemId,
+	} from '../../../shared/engine';
+	import { SHOP_INFO } from './shop-info';
 
 	interface Props {
 		game: GameView;
@@ -11,19 +21,52 @@
 		playerId: string;
 		/** "Your" or "Anna's" (one screen). */
 		owner: string;
-		onbuy: (item: ShopItemId) => void;
+		country: (code: string) => string;
+		onbuy: (item: ShopItemId, country?: string) => void;
 	}
-	let { game, playerId, owner, onbuy }: Props = $props();
+	let { game, playerId, owner, country, onbuy }: Props = $props();
 
-	const ITEMS: Record<ShopItemId, { name: string; icon: string; text: string }> = {
-		wildcard: { name: 'Wildcard', icon: '🃏', text: 'Draw from the wildcards only. Before you draw.' },
-		're-roll': { name: 'Re-roll', icon: '🔄', text: 'Redraw your category, once this turn. Before you pick a country.' },
-		'extra-time': { name: 'Extra time', icon: '⏱', text: `+${CONFIG.extraTimeSeconds} seconds for this turn’s answer.` },
-	};
+	const TURN_ITEMS: ShopItemId[] = ['wildcard', 're-roll', 'extra-time'];
+	const ALL: ShopItemId[] = [...TURN_ITEMS, ...UPGRADES, ...DEFENCES];
 	const fame = $derived(game.players.find((p) => p.id === playerId)?.fame ?? 0);
-	const anyNow = $derived(SHOP_ITEMS.some((item) => shopProblem(game, playerId, item) === null));
+	const owned = $derived(game.players.find((p) => p.id === playerId)?.upgrades ?? []);
+	const anyNow = $derived(ALL.some((item) => shopProblem(game, playerId, item) === null));
 	let open = $state(false);
+	/** The country chosen for each defence. */
+	let where = $state<Partial<Record<DefenceId, string>>>({});
+	const targetsFor = (d: DefenceId) => defenceTargets(game, playerId, d);
+	const chosen = (d: DefenceId) => (where[d] && targetsFor(d).includes(where[d]!) ? where[d]! : targetsFor(d)[0]);
 </script>
+
+{#snippet item(id: ShopItemId)}
+	{@const why = owned.includes(id as never) ? 'You have it.' : shopProblem(game, playerId, id)}
+	<li class:off={why !== null}>
+		<span class="icon" aria-hidden="true">{SHOP_INFO[id].icon}</span>
+		<span class="about">
+			<b>{SHOP_INFO[id].name}</b>
+			<span class="text">{SHOP_INFO[id].text}</span>
+			{#if (DEFENCES as readonly string[]).includes(id) && targetsFor(id as DefenceId).length > 0 && why === null}
+				<label class="where">
+					<span>On</span>
+					<select class="input" value={chosen(id as DefenceId)} onchange={(e) => (where[id as DefenceId] = e.currentTarget.value)}>
+						{#each targetsFor(id as DefenceId) as code (code)}
+							<option value={code}>{country(code)}</option>
+						{/each}
+					</select>
+				</label>
+			{/if}
+			{#if why}<span class="why">{why}</span>{/if}
+		</span>
+		<button
+			type="button"
+			class="btn btn-primary buy"
+			disabled={why !== null}
+			onclick={() => onbuy(id, (DEFENCES as readonly string[]).includes(id) ? chosen(id as DefenceId) : undefined)}
+		>
+			⭐ {shopPrice(id)}
+		</button>
+	</li>
+{/snippet}
 
 <details class="shop" bind:open>
 	<summary>
@@ -31,23 +74,19 @@
 		<span class="have">{owner} Fame: <b>⭐ {fame}</b></span>
 		{#if anyNow && !open}<span class="dot" title="Something can be bought now" aria-label="(something can be bought now)"></span>{/if}
 	</summary>
+	<h4>This turn</h4>
 	<ul>
-		{#each SHOP_ITEMS as item (item)}
-			{@const why = shopProblem(game, playerId, item)}
-			<li class:off={why !== null}>
-				<span class="icon" aria-hidden="true">{ITEMS[item].icon}</span>
-				<span class="about">
-					<b>{ITEMS[item].name}</b>
-					<span class="text">{ITEMS[item].text}</span>
-					{#if why}<span class="why">{why}</span>{/if}
-				</span>
-				<button type="button" class="btn btn-primary buy" disabled={why !== null} onclick={() => onbuy(item)}>
-					⭐ {shopPrice(item)}
-				</button>
-			</li>
-		{/each}
+		{#each TURN_ITEMS as id (id)}{@render item(id)}{/each}
 	</ul>
-	<p class="later">Army upgrades, Navy and defences come with attacks.</p>
+	<h4>Army upgrades <small>(kept for the game)</small></h4>
+	<ul>
+		{#each UPGRADES as id (id)}{@render item(id)}{/each}
+	</ul>
+	<h4>Defences <small>(one country, one level at a time)</small></h4>
+	<ul>
+		{#each DEFENCES as id (id)}{@render item(id)}{/each}
+	</ul>
+	<p class="later">Reinforcements ({CONFIG.reinforcementsFame} Fame, 1 extra skip) are bought during a duel for your country.</p>
 </details>
 
 <style>
@@ -120,6 +159,25 @@
 	.buy {
 		flex: none;
 		min-width: 4.5rem;
+	}
+	h4 {
+		margin: 4px 12px 0;
+		font-size: var(--text-sm);
+	}
+	h4 small {
+		font-weight: var(--weight-regular);
+		color: var(--color-ink-muted);
+	}
+	.where {
+		display: inline-flex;
+		align-items: center;
+		gap: 6px;
+		margin-top: 2px;
+	}
+	.where select {
+		padding: 2px 6px;
+		min-height: 0;
+		max-width: 12rem;
 	}
 	.later {
 		margin: 0;

@@ -853,3 +853,66 @@ describe('Phase 7a: Fame, the shop and offers in a room', () => {
 		expect(getPlayer(room.game!, 'p2').embargoed).toBe(true);
 	});
 });
+
+describe('Phase 7b: attacks in a room', () => {
+	/** Anna owns A, Ben owns B (next to each other), peace is over, both have 20 Fame. */
+	const atWar = (room: RoomState): RoomState => ({
+		...room,
+		game: {
+			...room.game!,
+			owners: { A: 'p1', B: 'p2' },
+			players: room.game!.players.map((p) => ({ ...p, fame: 20, turnsTaken: CONFIG.peaceTurnsPerPlayer })),
+		},
+	});
+	/** Anna attacks B; the Shield pause runs out; the duel starts with Anna's go. */
+	function duelRoom(...users: RoomUser[]): RoomState {
+		let room = atWar(game(BEN, ...users));
+		room = ok(send(room, ANNA, { t: 'attack', country: 'B' }));
+		expect(room.game!.step).toMatchObject({ name: 'shield', action: 'attack' });
+		expect(nextAlarm(room)).toBe(T0 + CONFIG.shieldSeconds * 1000);
+		room = advance(room, ctx(T0 + CONFIG.shieldSeconds * 1000));
+		expect(room.game!.step).toMatchObject({ name: 'name', purpose: 'duel', actor: 'p1' });
+		return room;
+	}
+
+	it('attack with Fame; the duel answers are searched and checked like any other', () => {
+		let room = duelRoom();
+		expect(searchProblem(room, BEN.id)).toMatch(/isn’t your turn/);
+		expect(searchProblem(room, ANNA.id)).toBeNull();
+		room = ok(startCheck(room, ANNA.id, { id: 'Q1', label: 'Usain Bolt' }, 't1', ctx(T0 + 7000)));
+		room = finishCheck(room, 't1', { decided: true, accepted: true, reason: 'Usain Bolt: B, sprinter' }, ctx(T0 + 8000));
+		expect(room.game!.step).toMatchObject({ actor: 'p2', purpose: 'duel' });
+		expect(searchProblem(room, BEN.id)).toBeNull();
+		room = ok(startCheck(room, BEN.id, { id: 'Q2', label: 'Not Sporty' }, 't2', ctx(T0 + 9000)));
+		room = finishCheck(room, 't2', { decided: true, accepted: false, reason: 'not an athlete' }, ctx(T0 + 10_000));
+		expect(room.game!.owners.B).toBe('p1');
+	});
+
+	it('a duel answer the check can’t decide: with no players outside the duel, it counts', () => {
+		let room = duelRoom();
+		room = ok(startCheck(room, ANNA.id, { id: 'Q1', label: 'Someone' }, 't1', ctx(T0 + 7000)));
+		room = finishCheck(room, 't1', { decided: false, reason: 'no data' }, ctx(T0 + 8000));
+		expect(room.vote).toBeNull();
+		expect(room.game!.step).toMatchObject({ actor: 'p2', purpose: 'duel' });
+		expect(room.lastResult).toMatchObject({ accepted: true, reason: expect.stringMatching(/outside the duel/) });
+	});
+
+	it('with a third player, only they vote on a duel answer', () => {
+		let room = duelRoom(CLEO);
+		room = ok(startCheck(room, ANNA.id, { id: 'Q1', label: 'Someone' }, 't1', ctx(T0 + 7000)));
+		room = finishCheck(room, 't1', { decided: false, reason: 'no data' }, ctx(T0 + 8000));
+		expect(room.vote?.voters).toEqual([CLEO.id]);
+	});
+
+	it('give up, end turn, buy a defence and Reinforcements go through intents', () => {
+		let room = duelRoom();
+		expect(send(room, ANNA, { t: 'buy', item: 'reinforcements' }).error).toMatch(/for your country/);
+		room = ok(send(room, BEN, { t: 'buy', item: 'reinforcements' }));
+		expect(room.game!.attack).toMatchObject({ skips: 1 });
+		room = ok(send(room, ANNA, { t: 'giveup' }));
+		expect(room.game!.owners.B).toBe('p2');
+		expect(turnUser(room)).toBe(BEN.id);
+		room = ok(send(room, BEN, { t: 'buy', item: 'wall', country: 'B' }));
+		expect(room.game!.defences).toEqual({ B: 1 });
+	});
+});

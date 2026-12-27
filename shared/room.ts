@@ -25,6 +25,10 @@ import {
 	pauseAnswer,
 	playWildcard,
 	buy,
+	attack,
+	chooseScoutCategory,
+	endTurnAfterAttack,
+	giveUp,
 	makeOffer,
 	respondOffer,
 	resumeAnswer,
@@ -152,8 +156,16 @@ export type Intent =
 	| { t: 'arrange'; order: number[] }
 	/** KnowItAll: the category you choose. */
 	| { t: 'category'; category: Category }
-	/** 9.6: buy something in the shop. */
-	| { t: 'buy'; item: ShopItemId }
+	/** 9.3–9.6: buy something in the shop (a defence: on which of your countries). */
+	| { t: 'buy'; item: ShopItemId; country?: string }
+	/** 7, 9.4: attack a country with Fame (or 9.7's free attack). The Attack and Navy wildcards go through 'play'. */
+	| { t: 'attack'; country: string; free?: boolean }
+	/** 9.3 Scouts: the duel's category. */
+	| { t: 'scout'; category: Category }
+	/** Duel: give up this go. */
+	| { t: 'giveup' }
+	/** After attacking: end the turn. */
+	| { t: 'endturn' }
 	/** 4.8: offer a blocking neighbour Fame for a Passage or a Buy-out. */
 	| { t: 'offer'; kind: DealKind; to: string; fame: number; country?: string }
 	/** 4.8: accept or refuse the offer made to you. */
@@ -342,15 +354,27 @@ export function voteResult(vote: Vote, final: boolean): VoteResult | null {
 	return null;
 }
 
-function openVote(room: RoomState, now: number, reason: string): RoomState {
+function openVote(room: RoomState, now: number, reason: string, ctx?: Ctx): RoomState {
 	const game = room.game!;
 	if (game.step.name !== 'check') return room;
 	const answerer = userOfPlayer(room, actingPlayerId(game));
+	// A duel (owner's decision): only players outside the duel vote; with none, the answer counts.
+	const duelists =
+		game.step.purpose === 'duel' && game.attack ? [game.attack.attacker, game.attack.defender].map((p) => userOfPlayer(room, p)) : [answerer];
+	const voters = room.seats.map((s) => s.userId).filter((id) => !duelists.includes(id));
+	if (voters.length === 0 && game.step.purpose === 'duel' && ctx) {
+		const { person, country, category } = game.step;
+		const outcome = resolveCheck(game, actingPlayerId(game), true, ctx);
+		return withGame(
+			{ ...room, check: null, vote: null, lastResult: { person, country, category, accepted: true, reason: `${reason} Nobody outside the duel can vote, so it counts.` } },
+			outcome.state,
+		);
+	}
 	return {
 		...room,
 		check: null,
 		vote: {
-			voters: room.seats.map((s) => s.userId).filter((id) => id !== answerer),
+			voters,
 			votes: {},
 			deadline: now + CONFIG.voteSeconds * 1000,
 			unanimous: game.step.category === 'friends-family',
@@ -434,7 +458,7 @@ export function finishCheck(room: RoomState, token: string, verdict: CheckVerdic
 	const racer = Object.entries(room.races ?? {}).find(([, c]) => c.token === token);
 	if (racer && game) return finishRace(room, racer[0], racer[1], verdict, ctx);
 	if (!room.check || room.check.token !== token || !game || game.step.name !== 'check') return room;
-	if (!verdict.decided) return openVote(room, ctx.now, `Couldn’t check automatically: ${verdict.reason}.`);
+	if (!verdict.decided) return openVote(room, ctx.now, `Couldn’t check automatically: ${verdict.reason}.`, ctx);
 	const { person, country, category } = game.step;
 	const outcome = resolveCheck(game, actingPlayerId(game), verdict.accepted, ctx);
 	return withGame(
@@ -476,7 +500,7 @@ export function nameWithVote(room: RoomState, userId: string, person: string, re
 	const outcome = submitName(moved.game!, playerOfUser(moved, userId)!, String(person).slice(0, 100), ctx);
 	const next = withGame(moved, outcome.state);
 	if (outcome.error) return { room: next, error: outcome.error.message };
-	return { room: openVote({ ...next, lastResult: null }, ctx.now, reason) };
+	return { room: openVote({ ...next, lastResult: null }, ctx.now, reason, ctx) };
 }
 
 // ---------------------------------------------------------------------------
@@ -562,7 +586,9 @@ export function nextAlarm(room: RoomState): number | null {
 	const times: number[] = [];
 	if (!game.timeUp) times.push(game.endsAt);
 	if (game.step.name === 'name') times.push(game.step.paused ? game.step.paused.resumeBy : game.step.deadline);
-	if (game.step.name === 'backup' || game.step.name === 'shield' || game.step.name === 'race' || game.step.name === 'offer') times.push(game.step.deadline);
+	if (game.step.name === 'backup' || game.step.name === 'shield' || game.step.name === 'race' || game.step.name === 'offer' || game.step.name === 'scout') {
+		times.push(game.step.deadline);
+	}
 	for (const c of Object.values(room.races ?? {})) times.push(c.deadline);
 	if (room.check) times.push(room.check.deadline);
 	if (room.vote) times.push(room.vote.deadline);
@@ -609,7 +635,17 @@ export function act(room: RoomState, userId: string, intent: Intent, ctx: Ctx): 
 		case 'vote':
 			return castVote(moved, userId, intent.accept, ctx);
 		case 'buy':
-			return wildcardAction(moved, userId, ctx, (game, playerId) => buy(game, playerId, intent.item, ctx));
+			return wildcardAction(moved, userId, ctx, (game, playerId) =>
+				buy(game, playerId, intent.item, ctx, typeof intent.country === 'string' ? intent.country : undefined),
+			);
+		case 'attack':
+			return wildcardAction(moved, userId, ctx, (game, playerId) => attack(game, playerId, String(intent.country), ctx, intent.free === true ? 'free' : 'fame'));
+		case 'scout':
+			return wildcardAction(moved, userId, ctx, (game, playerId) => chooseScoutCategory(game, playerId, intent.category, ctx));
+		case 'giveup':
+			return wildcardAction(moved, userId, ctx, (game, playerId) => giveUp(game, playerId, ctx));
+		case 'endturn':
+			return wildcardAction(moved, userId, ctx, (game, playerId) => endTurnAfterAttack(game, playerId, ctx));
 		case 'offer':
 			return wildcardAction(moved, userId, ctx, (game, playerId) =>
 				makeOffer(
