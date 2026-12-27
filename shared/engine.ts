@@ -53,6 +53,8 @@ export interface Settings {
 	friendsFamily: boolean;
 	/** On: claim any free country, no need to be next to yours. */
 	freePlacement: boolean;
+	/** Test mode: every player starts with one of each wildcard (for trying cards out). */
+	testMode?: boolean;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -79,30 +81,69 @@ export interface Player {
 
 export type Card = { kind: 'category'; category: Category } | { kind: 'wildcard'; wildcard: WildcardId };
 
+/** The category an answer must fit: one of the five, or "any" (Revolution, Open Season: 6.4). */
+export type AnswerCategory = Category | 'any';
+
+/**
+ * What an answer is for, which decides what happens with the result:
+ * - claim: the turn player's normal claim (also KnowItAll, Passport, Double Trouble, a Sabotaged turn)
+ * - backup: a Back-Up try (6.4)
+ * - defend: Revolution, the owner keeping their country (15 s)
+ * - revolt: Revolution, the player who played it claiming the freed country
+ * - swap: Swap, the answer that makes the trade
+ * - race: Open Season played on one screen: each player in turn
+ */
+export type AnswerPurpose = 'claim' | 'backup' | 'defend' | 'revolt' | 'swap' | 'race';
+
 /** Where the current turn is (2.1). */
 export type Step =
 	/** Step 1–2: play a wildcard (optional), then draw. */
 	| { name: 'draw' }
 	/** KnowItAll (6.4): choose any category instead of drawing. */
 	| { name: 'choose' }
+	/** Spy (6.4): the player who played it puts the next 3 cards in any order. Only they see them. */
+	| { name: 'spy'; cards: Card[] }
 	| { name: 'pick'; category: Category }
 	| {
 			name: 'name';
-			category: Category;
+			category: AnswerCategory;
 			country: string;
 			deadline: number;
-			/** Who is answering, if not the player whose turn it is (a Back-Up try, 6.4). */
+			/** Who is answering, if not the player whose turn it is (Back-Up, Revolution's owner, Open Season). */
 			actor?: string;
+			/** What the answer is for (default: claim). */
+			purpose?: AnswerPurpose;
+			/** Swap: the country of yours you give in the trade. */
+			give?: string;
+			/** Open Season on one screen: the players still to try after this one. */
+			queue?: string[];
 			/** The answer timer is paused (online: while the server searches for people). */
 			paused?: { remainingMs: number; resumeBy: number };
 	  }
 	/** Waiting for the answer check (section 3). */
-	| { name: 'check'; category: Category; country: string; person: string; personId?: string; actor?: string }
+	| {
+			name: 'check';
+			category: AnswerCategory;
+			country: string;
+			person: string;
+			personId?: string;
+			actor?: string;
+			purpose?: AnswerPurpose;
+			give?: string;
+			queue?: string[];
+	  }
 	/**
 	 * A short pause after every failed claim (also when nobody holds Back-Up, so it
 	 * doesn't give away who does): another player may play Back-Up (6.4).
 	 */
-	| { name: 'backup'; category: Category; country: string; failedBy: string; deadline: number }
+	| { name: 'backup'; category: AnswerCategory; country: string; failedBy: string; deadline: number }
+	/**
+	 * Revolution or Swap targets a country: a short pause (also when the owner has
+	 * no Shield, so it doesn't give away who does). The owner may play Shield (6.4).
+	 */
+	| { name: 'shield'; action: 'revolution' | 'swap'; by: string; owner: string; country: string; give?: string; deadline: number }
+	/** Open Season online (6.4): everyone races to name a person from this country, any category. */
+	| { name: 'race'; country: string; deadline: number }
 	| { name: 'over' };
 
 /** What the wildcard played this turn changes (6.2 "Changes your turn"). Reset every turn. */
@@ -120,15 +161,27 @@ export const NEW_TURN: TurnEffects = { played: null, anywhere: false, claimsLeft
 export type GameEvent =
 	| { type: 'turn'; player: string; at: number }
 	| { type: 'drew'; player: string; card: Card; at: number }
-	/** A wildcard was played: shown to everyone (2.6). */
-	| { type: 'played'; player: string; wildcard: WildcardId; at: number }
+	/** A wildcard was played: shown to everyone (2.6), with what it targets. */
+	| { type: 'played'; player: string; wildcard: WildcardId; at: number; country?: string; give?: string; category?: Category; target?: string }
+	/** Shield cancelled a Revolution or Swap on this country. */
+	| { type: 'shielded'; player: string; country: string; action: 'revolution' | 'swap'; at: number }
+	/** Revolution: the owner named someone in time and keeps the country. */
+	| { type: 'defended'; player: string; country: string; person: string; at: number }
+	/** Revolution: the owner couldn't keep it; the country is free now. */
+	| { type: 'revolted'; player: string; country: string; at: number }
+	/** Swap: two countries changed hands. */
+	| { type: 'swapped'; player: string; other: string; got: string; gave: string; person: string; at: number }
+	/** Sabotage: this player's turn uses the chosen country and category. */
+	| { type: 'sabotaged'; player: string; by: string; country: string; category: Category; at: number }
+	/** Open Season: nobody won the country in time. */
+	| { type: 'race-over'; country: string; at: number }
 	/** KnowItAll: the category the player chose. */
 	| { type: 'chose'; player: string; category: Category; at: number }
 	| { type: 'boxed-in'; player: string; at: number }
 	/** The turn passed without a claim because the player was away (online rooms). */
 	| { type: 'passed'; player: string; at: number }
 	| { type: 'picked'; player: string; country: string; at: number }
-	| { type: 'claimed'; player: string; country: string; person: string; category: Category; at: number }
+	| { type: 'claimed'; player: string; country: string; person: string; category: AnswerCategory; at: number }
 	| { type: 'failed'; player: string; country: string; reason: 'rejected' | 'time'; person?: string; at: number }
 	| { type: 'time-up'; at: number }
 	| { type: 'game-over'; winners: string[]; at: number };
@@ -160,6 +213,14 @@ export interface GameState {
 	step: Step;
 	/** What this turn's wildcard changes (6.2). */
 	turnEffects: TurnEffects;
+	/** Turn order direction: 1, or -1 after Reverse (6.4). */
+	direction: 1 | -1;
+	/** The next cards, decided in advance (Spy, 6.4). Hidden from everyone. Empty: each draw is random. */
+	upcoming: Card[];
+	/** Fortress (6.4): protected country → its owner and how many of the owner's turns until it ends. */
+	fortresses: Record<string, { owner: string; roundsLeft: number }>;
+	/** Sabotage (6.4): the next turn of `target` uses this country and category. */
+	sabotage: { by: string; target: string; country: string; category: Category } | null;
 	/** Country code → owner's player id. Free countries aren't listed. */
 	owners: Record<string, string>;
 	/** Normalized name → who named them and how they wrote it (2.4). */
@@ -209,6 +270,9 @@ export function viewFor(state: GameState, viewer: string | null): GameView {
 		log: state.log.map((e) =>
 			e.type === 'drew' && e.card.kind === 'wildcard' && e.player !== viewer ? { ...e, card: { kind: 'wildcard', wildcard: null } } : e,
 		),
+		// The cards to come are secret (Spy): nobody is sent them, except the spy their 3 cards.
+		upcoming: [],
+		step: state.step.name === 'spy' && currentPlayerId(state) !== viewer ? { name: 'spy', cards: [] } : state.step,
 	};
 }
 
@@ -254,6 +318,7 @@ export function settingsProblem(settings: Settings): string | null {
 	if (!(CONFIG.answerSecondsOptions as readonly number[]).includes(settings.answerSeconds)) {
 		return `The answer timer must be ${CONFIG.answerSecondsOptions.join(', ')} seconds.`;
 	}
+	if (settings.testMode && !CONFIG.testModeAvailable) return 'Test mode isn’t available.';
 	if (typeof settings.friendsFamily !== 'boolean' || typeof settings.freePlacement !== 'boolean') {
 		return 'Invalid settings.';
 	}
@@ -283,7 +348,8 @@ export function createGame(
 		id: `p${i + 1}`,
 		name: names[i],
 		colour: p.colour,
-		hand: [],
+		// Test mode: everyone starts with one of each wildcard that can be played so far.
+		hand: settings.testMode && CONFIG.testModeAvailable ? [...PLAYABLE_WILDCARDS] : [],
 		names: [],
 		turnsTaken: 0,
 		fame: 0,
@@ -301,6 +367,10 @@ export function createGame(
 			turn: 1,
 			step: { name: 'draw' },
 			turnEffects: { ...NEW_TURN },
+			direction: 1,
+			upcoming: [],
+			fortresses: {},
+			sabotage: null,
 			owners: {},
 			usedNames: {},
 			lastFailed: null,
@@ -480,19 +550,25 @@ export function tick(state: GameState, ctx: Ctx): GameState {
 	if (next.step.name === 'name' && next.step.paused && ctx.now >= next.step.paused.resumeBy) {
 		next = resumeAt(next, next.step.paused.resumeBy);
 	}
+	// Time's up for the answer: it counts as a failed answer.
 	if (next.step.name === 'name' && !next.step.paused && ctx.now >= next.step.deadline) {
-		const { country, category, actor } = next.step;
-		const player = actor ?? currentPlayerId(next);
-		next = {
-			...next,
-			lastFailed: { country, player },
-			log: [...next.log, { type: 'failed', player, country, reason: 'time', at: next.step.deadline }],
-		};
-		next = afterFailedClaim(next, player, country, category, !!actor, ctx);
+		next = answerOutcome(next, false, ctx, 'time');
 	}
 	// The Back-Up pause is over: the turn carries on.
 	if (next.step.name === 'backup' && ctx.now >= next.step.deadline) next = continueTurn(next, ctx);
+	// The Shield pause is over and nobody played Shield: Revolution or Swap goes ahead.
+	if (next.step.name === 'shield' && ctx.now >= next.step.deadline) next = goAhead(next, ctx);
+	// Open Season: nobody won the country in time.
+	if (next.step.name === 'race' && ctx.now >= next.step.deadline) {
+		next = endTurn({ ...next, log: [...next.log, { type: 'race-over', country: next.step.country, at: next.step.deadline }] }, ctx);
+	}
 	return next;
+}
+
+/** The player after the current one, in the current direction (Reverse, 6.4). */
+export function nextPlayerId(state: Pick<GameState, 'turnOrder' | 'turnIndex' | 'direction'>): string {
+	const n = state.turnOrder.length;
+	return state.turnOrder[(state.turnIndex + state.direction + n) % n];
 }
 
 /** Finishes the current turn (2.1 step 7): the next player's turn, or the end of the game if time is up. */
@@ -509,14 +585,36 @@ function endTurn(state: GameState, ctx: Ctx): GameState {
 			log: [...next.log, { type: 'game-over', winners: result.winners, at: ctx.now }],
 		};
 	}
-	const turnIndex = (next.turnIndex + 1) % next.turnOrder.length;
+	const n = next.turnOrder.length;
+	const turnIndex = (next.turnIndex + next.direction + n) % n;
+	const nextId = next.turnOrder[turnIndex];
+	// Fortress: at the start of its owner's turn a fortress loses a round; at 0 it ends.
+	const fortresses: GameState['fortresses'] = {};
+	for (const [country, f] of Object.entries(next.fortresses)) {
+		const roundsLeft = f.owner === nextId ? f.roundsLeft - 1 : f.roundsLeft;
+		if (roundsLeft > 0) fortresses[country] = { ...f, roundsLeft };
+	}
 	next = {
 		...next,
 		turnIndex,
 		turn: next.turn + 1,
 		step: { name: 'draw' },
-		log: [...next.log, { type: 'turn', player: next.turnOrder[turnIndex], at: ctx.now }],
+		fortresses,
+		log: [...next.log, { type: 'turn', player: nextId, at: ctx.now }],
 	};
+	// Sabotage: this turn uses the chosen country and category, if it's still a legal pick.
+	const sabotage = next.sabotage;
+	if (sabotage && sabotage.target === nextId) {
+		next = { ...next, sabotage: null };
+		if (claimableCountries(next, nextId, ctx.map).includes(sabotage.country)) {
+			next = {
+				...next,
+				lastFailed: null,
+				step: { name: 'name', category: sabotage.category, country: sabotage.country, deadline: ctx.now + next.settings.answerSeconds * 1000 },
+				log: [...next.log, { type: 'sabotaged', player: nextId, by: sabotage.by, country: sabotage.country, category: sabotage.category, at: ctx.now }],
+			};
+		}
+	}
 	return next;
 }
 
@@ -540,16 +638,153 @@ function afterClaimed(state: GameState, byBackUp: boolean, ctx: Ctx): GameState 
  * A failed claim: the short Back-Up pause (6.4), shown after every failed claim
  * so it doesn't give away who holds Back-Up. Then the turn carries on.
  */
-function afterFailedClaim(state: GameState, player: string, country: string, category: Category, byBackUp: boolean, ctx: Ctx): GameState {
+function afterFailedClaim(state: GameState, player: string, country: string, category: AnswerCategory, byBackUp: boolean, ctx: Ctx): GameState {
 	const next = byBackUp ? state : useClaim(state);
 	return { ...next, step: { name: 'backup', category, country, failedBy: player, deadline: ctx.now + CONFIG.backUpSeconds * 1000 } };
+}
+
+/** Draws the next card: from the cards Spy arranged, otherwise at random (1.4). */
+function takeCard(state: GameState, rng: () => number): { state: GameState; card: Card } {
+	if (state.upcoming.length > 0) return { state: { ...state, upcoming: state.upcoming.slice(1) }, card: state.upcoming[0] };
+	return { state, card: drawCard(state.settings, rng) };
+}
+
+/** Gives a country to a player (a fortress on it ends: it protected the old owner). */
+function setOwner(state: GameState, country: string, owner: string | null): GameState {
+	const owners = { ...state.owners };
+	if (owner) owners[country] = owner;
+	else delete owners[country];
+	const { [country]: _, ...fortresses } = state.fortresses;
+	return { ...state, owners, fortresses };
+}
+
+/**
+ * What happens with an answer, accepted or not (rejected, or time ran out),
+ * depending on what it was for. Used by the check (resolveCheck) and the answer timer (tick).
+ */
+function answerOutcome(state: GameState, accepted: boolean, ctx: Ctx, failReason: 'rejected' | 'time'): GameState {
+	const step = state.step;
+	if (step.name !== 'name' && step.name !== 'check') return state;
+	const purpose: AnswerPurpose = step.purpose ?? (step.actor ? 'backup' : 'claim');
+	const player = step.actor ?? currentPlayerId(state);
+	const { country, category } = step;
+	const person = step.name === 'check' ? step.person : undefined;
+	const personId = step.name === 'check' ? step.personId : undefined;
+	const at = step.name === 'name' ? step.deadline : ctx.now;
+
+	/** Puts the name in the player's names box and marks the person as used (2.4). */
+	const remember = (s: GameState): GameState =>
+		person === undefined
+			? s
+			: {
+					...s,
+					players: s.players.map((p) => (p.id === player ? { ...p, names: [...p.names, person] } : p)),
+					usedNames: { ...s.usedNames, [personKey(person, personId)]: { player, person } },
+				};
+	const claim = (s: GameState): GameState => ({
+		...setOwner(remember(s), country, player),
+		log: [...s.log, { type: 'claimed', player, country, person: person ?? '', category, at: ctx.now }],
+	});
+	const failed = (s: GameState): GameState => ({
+		...s,
+		lastFailed: { country, player },
+		log: [...s.log, { type: 'failed', player, country, reason: failReason, person, at }],
+	});
+
+	switch (purpose) {
+		case 'claim':
+		case 'backup':
+			if (accepted) return afterClaimed(claim(state), purpose === 'backup', ctx);
+			return afterFailedClaim(failed(state), player, country, category, purpose === 'backup', ctx);
+
+		case 'revolt':
+			// Revolution's second part: claiming the freed country (the turn ends after it).
+			if (accepted) return continueTurn(claim(state), ctx);
+			return afterFailedClaim(failed(state), player, country, category, true, ctx);
+
+		case 'defend': {
+			// Revolution: the owner named someone in time and keeps their country.
+			if (accepted) {
+				const kept = remember(state);
+				return endTurn({ ...kept, log: [...kept.log, { type: 'defended', player, country, person: person ?? '', at: ctx.now }] }, ctx);
+			}
+			// They didn't: the country is free, and the player who played Revolution may claim it straight away.
+			const freed = setOwner(state, country, null);
+			return {
+				...freed,
+				log: [...freed.log, { type: 'revolted', player, country, at }],
+				step: {
+					name: 'name',
+					category: 'any',
+					country,
+					deadline: ctx.now + freed.settings.answerSeconds * 1000,
+					actor: currentPlayerId(freed),
+					purpose: 'revolt',
+				},
+			};
+		}
+
+		case 'swap': {
+			// Swap: accepted → the two players trade the countries. Either way the turn ends.
+			const give = step.give;
+			const other = state.owners[country];
+			if (accepted && give && other && state.owners[give] === player) {
+				let traded = setOwner(setOwner(remember(state), country, player), give, other);
+				traded = { ...traded, log: [...traded.log, { type: 'swapped', player, other, got: country, gave: give, person: person ?? '', at: ctx.now }] };
+				return endTurn(traded, ctx);
+			}
+			return endTurn({ ...state, log: [...state.log, { type: 'failed', player, country, reason: failReason, person, at }] }, ctx);
+		}
+
+		case 'race': {
+			// Open Season on one screen: the first accepted answer wins; otherwise the next player tries.
+			if (accepted) return endTurn(claim(state), ctx);
+			const next = { ...state, log: [...state.log, { type: 'failed' as const, player, country, reason: failReason, person, at }] };
+			const [racer, ...rest] = step.queue ?? [];
+			if (!racer) return endTurn({ ...next, log: [...next.log, { type: 'race-over', country, at: ctx.now }] }, ctx);
+			return {
+				...next,
+				step: { name: 'name', category: 'any', country, deadline: ctx.now + next.settings.answerSeconds * 1000, actor: racer, purpose: 'race', queue: rest },
+			};
+		}
+	}
+}
+
+/** The Shield pause is over: Revolution or Swap goes ahead. */
+function goAhead(state: GameState, ctx: Ctx): GameState {
+	const step = state.step;
+	if (step.name !== 'shield') return state;
+	if (step.action === 'revolution') {
+		// The owner has 15 seconds to name a new person from their country, any category.
+		return {
+			...state,
+			step: { name: 'name', category: 'any', country: step.country, deadline: ctx.now + CONFIG.revolutionSeconds * 1000, actor: step.owner, purpose: 'defend' },
+		};
+	}
+	// Swap: draw a card (a wildcard goes to your hand and you draw again), then name a person from the target.
+	let next = state;
+	let card: Card | null = null;
+	for (let i = 0; i < 50 && card?.kind !== 'category'; i++) {
+		const taken = takeCard(next, ctx.rng);
+		card = taken.card;
+		next = { ...taken.state, log: [...taken.state.log, { type: 'drew', player: step.by, card, at: ctx.now }] };
+		if (card.kind === 'wildcard') {
+			const wild = card.wildcard;
+			next = { ...next, players: next.players.map((p) => (p.id === step.by ? { ...p, hand: [...p.hand, wild] } : p)) };
+		}
+	}
+	const category = card?.kind === 'category' ? card.category : 'athletes';
+	return {
+		...next,
+		step: { name: 'name', category, country: step.country, deadline: ctx.now + next.settings.answerSeconds * 1000, purpose: 'swap', give: step.give },
+	};
 }
 
 /** Common checks for an action by `playerId` in step `step`. Returns the ticked state and an error, if any. */
 function begin(state: GameState, playerId: string, step: Step['name'], ctx: Ctx): Outcome {
 	const ticked = tick(state, ctx);
 	if (ticked.step.name === 'over') return fail(ticked, 'game-over', 'The game is over.');
-	// Naming and the check belong to whoever is answering (a Back-Up try: not the turn player).
+	// Naming and the check belong to whoever is answering (Back-Up, Revolution's owner, Open Season).
 	const actor = step === 'name' || step === 'check' ? actingPlayerId(ticked) : currentPlayerId(ticked);
 	if (playerId !== actor) return fail(ticked, 'not-your-turn', 'It isn’t your turn.');
 	if (ticked.step.name !== step) return fail(ticked, 'wrong-step', `You can’t do that now (step: ${ticked.step.name}).`);
@@ -569,9 +804,9 @@ function begin(state: GameState, playerId: string, step: Step['name'], ctx: Ctx)
 export function draw(state: GameState, playerId: string, ctx: Ctx): Outcome {
 	const start = begin(state, playerId, 'draw', ctx);
 	if (start.error) return start;
-	let next = start.state;
-	const card = drawCard(next.settings, ctx.rng);
-	next = { ...next, log: [...next.log, { type: 'drew', player: playerId, card, at: ctx.now }] };
+	const taken = takeCard(start.state, ctx.rng);
+	const card = taken.card;
+	let next: GameState = { ...taken.state, log: [...taken.state.log, { type: 'drew', player: playerId, card, at: ctx.now }] };
 
 	if (card.kind === 'wildcard') {
 		const players = next.players.map((p) => (p.id === playerId ? { ...p, hand: [...p.hand, card.wildcard] } : p));
@@ -611,6 +846,12 @@ export function pick(state: GameState, playerId: string, country: string, ctx: C
 	};
 }
 
+/** A name that has already been used this game (2.4), as the warning to show, or null. */
+function usedNameProblem(state: GameState, person: string, personId?: string): string | null {
+	const used = state.usedNames[personKey(person, personId)];
+	return used ? `${used.person} has already been named by ${getPlayer(state, used.player).name}. Try someone else.` : null;
+}
+
 /**
  * Step 4: name a person. A name that's already been used is refused with a
  * warning, and you can try another while you have time left (2.4). Otherwise
@@ -625,23 +866,23 @@ export function submitName(state: GameState, playerId: string, person: string, c
 	if (start.error) return start;
 	const next = start.state;
 	if (next.step.name !== 'name') return start;
-	const key = personKey(person, personId);
 	if (!normalizeName(person)) return fail(next, 'name-empty', 'Type a name first.');
-	const used = next.usedNames[key];
-	if (used) {
-		const by = getPlayer(next, used.player).name;
-		return fail(next, 'name-used', `${used.person} has already been named by ${by}. Try someone else.`);
-	}
+	const used = usedNameProblem(next, person, personId);
+	if (used) return fail(next, 'name-used', used);
+	const { category, country, actor, purpose, give, queue } = next.step;
 	return {
 		state: {
 			...next,
 			step: {
 				name: 'check',
-				category: next.step.category,
-				country: next.step.country,
+				category,
+				country,
 				person: person.trim(),
 				...(personId ? { personId } : {}),
-				...(next.step.actor ? { actor: next.step.actor } : {}),
+				...(actor ? { actor } : {}),
+				...(purpose ? { purpose } : {}),
+				...(give ? { give } : {}),
+				...(queue ? { queue } : {}),
 			},
 		},
 	};
@@ -656,49 +897,31 @@ export function personKey(person: string, personId?: string): string {
  * Steps 5 and 6: the answer check (hot-seat: Accept / Reject; online: Wikidata or a vote).
  * Accepted: the country is yours and the name goes in your names box.
  * Rejected: you get nothing and the country stays free; the Back-Up pause follows.
+ * (Revolution, Swap and Open Season answers go their own way: see answerOutcome.)
  */
 export function resolveCheck(state: GameState, playerId: string, accepted: boolean, ctx: Ctx): Outcome {
 	// The check isn't timed by the answer timer, but the game clock still runs.
 	const start = begin(state, playerId, 'check', ctx);
 	if (start.error) return start;
-	let next = start.state;
-	if (next.step.name !== 'check') return start;
-	const { country, person, category, personId, actor } = next.step;
-
-	if (accepted) {
-		const players = next.players.map((p) => (p.id === playerId ? { ...p, names: [...p.names, person] } : p));
-		next = {
-			...next,
-			players,
-			owners: { ...next.owners, [country]: playerId },
-			usedNames: { ...next.usedNames, [personKey(person, personId)]: { player: playerId, person } },
-			log: [...next.log, { type: 'claimed', player: playerId, country, person, category, at: ctx.now }],
-		};
-		return { state: afterClaimed(next, !!actor, ctx) };
-	}
-	next = {
-		...next,
-		lastFailed: { country, player: playerId },
-		log: [...next.log, { type: 'failed', player: playerId, country, reason: 'rejected', person, at: ctx.now }],
-	};
-	return { state: afterFailedClaim(next, playerId, country, category, !!actor, ctx) };
+	return { state: answerOutcome(start.state, accepted, ctx, 'rejected') };
 }
 
 /**
  * Ends the current player's turn with no claim: used by online rooms when the
  * player is disconnected (not in the rulebook; the owner's choice). Counts as a
- * turn. A country they had picked stays free. Not allowed while an answer is
- * being checked, during the Back-Up pause, or during someone's Back-Up try.
+ * turn. A country they had picked stays free. Only while it's up to them
+ * (drawing, choosing, picking, naming their own claim, arranging Spy's cards).
  */
 export function passTurn(state: GameState, playerId: string, ctx: Ctx): Outcome {
 	const ticked = tick(state, ctx);
 	if (ticked.step.name === 'over') return fail(ticked, 'game-over', 'The game is over.');
 	if (playerId !== currentPlayerId(ticked)) return fail(ticked, 'not-your-turn', 'It isn’t their turn.');
-	if (ticked.step.name === 'check' || ticked.step.name === 'backup' || (ticked.step.name === 'name' && ticked.step.actor)) {
-		return fail(ticked, 'wrong-step', 'Not now.');
-	}
+	const step = ticked.step;
+	const theirs =
+		step.name === 'draw' || step.name === 'choose' || step.name === 'pick' || step.name === 'spy' || (step.name === 'name' && !step.actor && !step.purpose);
+	if (!theirs) return fail(ticked, 'wrong-step', 'Not now.');
 	let next = ticked;
-	if (next.step.name === 'name') next = { ...next, lastFailed: { country: next.step.country, player: playerId } };
+	if (step.name === 'name') next = { ...next, lastFailed: { country: step.country, player: playerId } };
 	next = { ...next, log: [...next.log, { type: 'passed', player: playerId, at: ctx.now }] };
 	return { state: endTurn(next, ctx) };
 }
@@ -733,14 +956,76 @@ export function resumeAnswer(state: GameState, ctx: Ctx): GameState {
 
 // ---------------------------------------------------------------------------
 // Wildcards (section 6). Phase 6a: KnowItAll, Passport, Double Trouble, Back-Up.
+// Phase 6b: Revolution, Swap, Open Season, Fortress, Sabotage, Spy, Reverse, Shield.
 // ---------------------------------------------------------------------------
 
-/** The wildcards that can be played so far. The others come in later phases. */
-export const PLAYABLE_WILDCARDS: readonly WildcardId[] = ['knowitall', 'passport', 'double-trouble', 'back-up'];
+/** The wildcards that can be played so far. The others come in Phase 7 (attacks, Fame, alliances). */
+export const PLAYABLE_WILDCARDS: readonly WildcardId[] = [
+	'knowitall',
+	'passport',
+	'double-trouble',
+	'back-up',
+	'revolution',
+	'swap',
+	'open-season',
+	'fortress',
+	'sabotage',
+	'spy',
+	'reverse',
+	'shield',
+];
 
-type WildcardView = Pick<GameState, 'step' | 'turnOrder' | 'turnIndex' | 'turnEffects' | 'owners' | 'settings'> & {
-	players: { id: string; hand: WildcardId[] | null }[];
+/** Played at the start of your own turn, before drawing (6.1); everything except the Anytime cards. */
+const START_OF_TURN: readonly WildcardId[] = PLAYABLE_WILDCARDS.filter((w) => w !== 'back-up' && w !== 'shield');
+
+type WildcardView = Pick<
+	GameState,
+	'step' | 'turnOrder' | 'turnIndex' | 'turnEffects' | 'owners' | 'settings' | 'direction' | 'fortresses'
+> & {
+	players: { id: string; hand: WildcardId[] | null; turnsTaken: number }[];
 };
+
+/** What a played card may target: the countries (and, for Swap, your country to give; for Sabotage, the categories). */
+export interface WildcardTargets {
+	countries?: string[];
+	give?: string[];
+	categories?: Category[];
+}
+
+/** The choices that go with playing a card (Fortress, Revolution, Swap, Sabotage), checked by playWildcard. */
+export interface WildcardChoices {
+	country?: string;
+	give?: string;
+	category?: Category;
+	/** Open Season: everyone answers at once (online) instead of one after another (one screen). */
+	together?: boolean;
+}
+
+/** The countries and categories a card may target right now (for the page, and checked by the server). */
+export function wildcardTargets(state: WildcardView, playerId: string, wildcard: WildcardId, map: MapData): WildcardTargets {
+	const mine = Object.keys(state.owners).filter((c) => state.owners[c] === playerId);
+	// Revolution and Swap: another player's country, not protected by a Fortress.
+	const theirs = Object.keys(state.owners).filter((c) => state.owners[c] !== playerId && !state.fortresses[c]);
+	switch (wildcard) {
+		case 'fortress':
+			return { countries: mine.filter((c) => !state.fortresses[c]) };
+		case 'revolution':
+			return { countries: theirs };
+		case 'swap':
+			return { countries: theirs, give: mine };
+		case 'sabotage': {
+			const target = nextPlayerId(state);
+			return {
+				countries: claimableCountries({ ...state, turnEffects: { ...NEW_TURN } }, target, map),
+				categories: CATEGORIES.filter((c) => c !== 'friends-family' || state.settings.friendsFamily),
+			};
+		}
+		default:
+			return {};
+	}
+}
+
+const peaceOver = (state: Pick<WildcardView, 'players'>) => state.players.every((p) => p.turnsTaken >= CONFIG.peaceTurnsPerPlayer);
 
 /**
  * Can `playerId` play this wildcard right now (6.1–6.4)? Null if yes, otherwise
@@ -760,18 +1045,45 @@ export function canPlayWildcard(state: WildcardView, playerId: string, wildcard:
 		if (step.country in state.owners) return 'That country isn’t free any more.';
 		return null;
 	}
+	// Shield (Anytime): when one of your countries is revolted or swapped.
+	if (wildcard === 'shield') {
+		const step = state.step;
+		if (step.name !== 'shield' || now >= step.deadline) return 'Play Shield when one of your countries is revolted or swapped.';
+		if (step.owner !== playerId) return 'Shield protects your own countries.';
+		return null;
+	}
 
-	// "Changes your turn": at the start of your own turn, before you draw, one wildcard per turn (6.1).
+	// Everything else: at the start of your own turn, before you draw, one wildcard per turn (6.1).
 	if (currentPlayerId(state) !== playerId) return 'Play it at the start of your own turn.';
 	if (state.step.name !== 'draw') return 'Play it at the start of your turn, before you draw.';
 	if (state.turnEffects.played) return 'You’ve already played a wildcard this turn.';
-	if (wildcard === 'passport') {
-		if (map.codes.every((code) => code in state.owners)) return 'There are no free countries left.';
-		return null;
+	if (!START_OF_TURN.includes(wildcard)) return 'This wildcard can’t be played now.';
+
+	const targets = wildcardTargets(state, playerId, wildcard, map);
+	switch (wildcard) {
+		case 'passport':
+		case 'open-season':
+			return map.codes.every((code) => code in state.owners) ? 'There are no free countries left.' : null;
+		case 'knowitall':
+		case 'double-trouble':
+			// They still claim the usual way: you need a country to claim.
+			return claimableCountries(state, playerId, map).length === 0 ? 'You have no free country to claim next to your empire.' : null;
+		case 'revolution':
+		case 'swap':
+			// 7.1: nothing is taken from another player during the peace period.
+			if (!peaceOver(state)) return `Not during the peace period: every player needs ${CONFIG.peaceTurnsPerPlayer} turns first.`;
+			if (wildcard === 'swap' && !targets.give?.length) return 'You need a country of your own to trade.';
+			return targets.countries?.length ? null : 'No other player has a country you can target (Fortress protects some).';
+		case 'fortress':
+			return targets.countries?.length ? null : 'You have no country to protect.';
+		case 'sabotage':
+			return targets.countries?.length ? null : 'The next player has no free country they could claim.';
+		case 'spy':
+		case 'reverse':
+			return null;
+		default:
+			return 'This wildcard can’t be played now.';
 	}
-	// KnowItAll and Double Trouble still claim the usual way: you need a country to claim.
-	if (claimableCountries(state, playerId, map).length === 0) return 'You have no free country to claim next to your empire.';
-	return null;
 }
 
 /**
@@ -779,21 +1091,59 @@ export function canPlayWildcard(state: WildcardView, playerId: string, wildcard:
  * - KnowItAll: don't draw; choose any category (then chooseCategory).
  * - Passport: draw as usual, then claim a free country anywhere.
  * - Double Trouble: draw and claim twice this turn, one after the other.
- * - Back-Up: one try at the country another player just failed, same category,
- *   even if it isn't next to your countries.
+ * - Back-Up: one try at the country another player just failed, same category.
+ * - Revolution: target another player's country; after the Shield pause the owner has
+ *   15 s to name a new person from it (any category), or it becomes free and you may
+ *   claim it straight away (any category). Replaces your turn.
+ * - Swap: target another player's country and choose one of yours; after the Shield
+ *   pause, draw a card and name a person from the target: accepted → you trade. Replaces your turn.
+ * - Open Season: a random free country; everyone races to name a person from it
+ *   (any category); the first accepted answer wins it. Replaces your turn.
+ * - Fortress: one of your countries can't be revolted or swapped (or attacked, Phase 7) for 3 rounds. Then play normally.
+ * - Sabotage: you choose the category and the country (a legal pick for them) for the next player's turn. Then play normally.
+ * - Spy: look at the next 3 cards and put them back in any order (arrangeSpy). Then play normally.
+ * - Reverse: turn order changes direction. Then play normally.
+ * - Shield: cancels a Revolution or Swap on your country during the Shield pause; the other card is used up.
  */
-export function playWildcard(state: GameState, playerId: string, wildcard: WildcardId, ctx: Ctx): Outcome {
+export function playWildcard(state: GameState, playerId: string, wildcard: WildcardId, ctx: Ctx, choices: WildcardChoices = {}): Outcome {
 	const next = tick(state, ctx);
 	const problem = canPlayWildcard(next, playerId, wildcard, ctx.map, ctx.now);
-	if (problem) {
-		return fail(next, PLAYABLE_WILDCARDS.includes(wildcard) ? 'cannot-play' : 'not-implemented', problem);
+	if (problem) return fail(next, PLAYABLE_WILDCARDS.includes(wildcard) ? 'cannot-play' : 'not-implemented', problem);
+
+	// Check the choices that go with the card.
+	const targets = wildcardTargets(next, playerId, wildcard, ctx.map);
+	if (targets.countries && (!choices.country || !targets.countries.includes(choices.country))) {
+		return fail(next, 'cannot-play', 'Pick one of the highlighted countries.');
 	}
+	if (targets.give && (!choices.give || !targets.give.includes(choices.give))) return fail(next, 'cannot-play', 'Pick a country of yours to give.');
+	if (targets.categories && (!choices.category || !targets.categories.includes(choices.category))) {
+		return fail(next, 'cannot-play', 'Choose a category.');
+	}
+
 	const players = next.players.map((p) => {
 		if (p.id !== playerId) return p;
 		const i = p.hand.indexOf(wildcard);
 		return { ...p, hand: [...p.hand.slice(0, i), ...p.hand.slice(i + 1)] };
 	});
-	const played: GameState = { ...next, players, log: [...next.log, { type: 'played', player: playerId, wildcard, at: ctx.now }] };
+	const target = wildcard === 'sabotage' ? nextPlayerId(next) : undefined;
+	const played: GameState = {
+		...next,
+		players,
+		log: [
+			...next.log,
+			{
+				type: 'played',
+				player: playerId,
+				wildcard,
+				at: ctx.now,
+				...(choices.country ? { country: choices.country } : {}),
+				...(choices.give ? { give: choices.give } : {}),
+				...(choices.category ? { category: choices.category } : {}),
+				...(target ? { target } : {}),
+			},
+		],
+	};
+	const effects = (extra: Partial<TurnEffects>): TurnEffects => ({ ...played.turnEffects, played: wildcard, ...extra });
 
 	switch (wildcard) {
 		case 'back-up': {
@@ -802,19 +1152,97 @@ export function playWildcard(state: GameState, playerId: string, wildcard: Wildc
 			return {
 				state: {
 					...played,
-					step: { name: 'name', category, country, deadline: ctx.now + played.settings.answerSeconds * 1000, actor: playerId },
+					step: { name: 'name', category, country, deadline: ctx.now + played.settings.answerSeconds * 1000, actor: playerId, purpose: 'backup' },
 				},
 			};
 		}
+		case 'shield': {
+			if (played.step.name !== 'shield') return fail(next, 'cannot-play', 'Too late.');
+			const { country, action } = played.step;
+			// Cancelled: nothing happens, and the turn of the player who played Revolution/Swap ends.
+			const shielded = { ...played, log: [...played.log, { type: 'shielded' as const, player: playerId, country, action, at: ctx.now }] };
+			return { state: endTurn(shielded, ctx) };
+		}
 		case 'knowitall':
-			return { state: { ...played, turnEffects: { ...played.turnEffects, played: wildcard }, step: { name: 'choose' } } };
+			return { state: { ...played, turnEffects: effects({}), step: { name: 'choose' } } };
 		case 'passport':
-			return { state: { ...played, turnEffects: { ...played.turnEffects, played: wildcard, anywhere: true } } };
+			return { state: { ...played, turnEffects: effects({ anywhere: true }) } };
 		case 'double-trouble':
-			return { state: { ...played, turnEffects: { ...played.turnEffects, played: wildcard, claimsLeft: 2 } } };
+			return { state: { ...played, turnEffects: effects({ claimsLeft: 2 }) } };
+		case 'revolution':
+		case 'swap': {
+			const country = choices.country!;
+			return {
+				state: {
+					...played,
+					turnEffects: effects({ claimsLeft: 0 }),
+					step: {
+						name: 'shield',
+						action: wildcard,
+						by: playerId,
+						owner: played.owners[country],
+						country,
+						...(wildcard === 'swap' ? { give: choices.give } : {}),
+						deadline: ctx.now + CONFIG.shieldSeconds * 1000,
+					},
+				},
+			};
+		}
+		case 'open-season': {
+			const free = ctx.map.codes.filter((c) => !(c in played.owners));
+			const country = free[Math.min(free.length - 1, Math.floor(ctx.rng() * free.length))];
+			const deadline = ctx.now + played.settings.answerSeconds * 1000;
+			if (choices.together) return { state: { ...played, turnEffects: effects({ claimsLeft: 0 }), step: { name: 'race', country, deadline } } };
+			// One screen: each player tries in turn order, starting with the player who played it.
+			const n = played.turnOrder.length;
+			const order = Array.from({ length: n }, (_, k) => played.turnOrder[(((played.turnIndex + played.direction * k) % n) + n) % n]);
+			return {
+				state: {
+					...played,
+					turnEffects: effects({ claimsLeft: 0 }),
+					step: { name: 'name', category: 'any', country, deadline, actor: order[0], purpose: 'race', queue: order.slice(1) },
+				},
+			};
+		}
+		case 'fortress':
+			return {
+				state: {
+					...played,
+					turnEffects: effects({}),
+					fortresses: { ...played.fortresses, [choices.country!]: { owner: playerId, roundsLeft: CONFIG.fortressRounds } },
+				},
+			};
+		case 'sabotage':
+			return {
+				state: { ...played, turnEffects: effects({}), sabotage: { by: playerId, target: target!, country: choices.country!, category: choices.category! } },
+			};
+		case 'reverse':
+			return { state: { ...played, turnEffects: effects({}), direction: played.direction === 1 ? -1 : 1 } };
+		case 'spy': {
+			// The next cards are decided now (hidden from everyone else) and shown to the spy.
+			let s = played;
+			const upcoming = [...s.upcoming];
+			while (upcoming.length < CONFIG.spyCards) upcoming.push(drawCard(s.settings, ctx.rng));
+			s = { ...s, upcoming };
+			return { state: { ...s, turnEffects: effects({}), step: { name: 'spy', cards: upcoming.slice(0, CONFIG.spyCards) } } };
+		}
 		default:
 			return fail(next, 'not-implemented', 'This wildcard comes in a later phase.');
 	}
+}
+
+/** Spy: put the next cards back in this order (positions of the cards shown, e.g. [2, 0, 1]). Then play normally. */
+export function arrangeSpy(state: GameState, playerId: string, order: number[], ctx: Ctx): Outcome {
+	const start = begin(state, playerId, 'spy', ctx);
+	if (start.error) return start;
+	const next = start.state;
+	if (next.step.name !== 'spy') return start;
+	const cards = next.step.cards;
+	const valid = Array.isArray(order) && order.length === cards.length && [...order].sort().every((v, i) => v === i);
+	if (!valid) return fail(next, 'wrong-step', 'Put each card in a place.');
+	return {
+		state: { ...next, upcoming: [...order.map((i) => cards[i]), ...next.upcoming.slice(cards.length)], step: { name: 'draw' } },
+	};
 }
 
 /** KnowItAll: the category you choose instead of drawing (any of the five; Friends & Family only if it's on). */
@@ -833,6 +1261,39 @@ export function chooseCategory(state: GameState, playerId: string, category: Cat
 			log: [...next.log, { type: 'chose', player: playerId, category, at: ctx.now }],
 		},
 	};
+}
+
+// ---------------------------------------------------------------------------
+// Open Season online: everyone races at once (the server checks each answer)
+// ---------------------------------------------------------------------------
+
+/** Can this player answer in the Open Season race now? Null if yes (also checks 2.4 once the person is known). */
+export function raceProblem(state: GameState, playerId: string, now: number, person?: string, personId?: string): string | null {
+	if (state.step.name !== 'race' || now >= state.step.deadline) return 'There’s no Open Season race now.';
+	if (!state.players.some((p) => p.id === playerId)) return 'You’re watching this game.';
+	if (person !== undefined) return usedNameProblem(state, person, personId);
+	return null;
+}
+
+/**
+ * An answer in the Open Season race was checked. The first accepted answer wins
+ * the country and ends the turn; a rejected one changes nothing (try again while time is left).
+ */
+export function resolveRace(state: GameState, playerId: string, person: string, accepted: boolean, ctx: Ctx, personId?: string): Outcome {
+	const next = tick(state, ctx);
+	if (next.step.name !== 'race') return fail(next, 'wrong-step', 'The race is over.');
+	const { country } = next.step;
+	if (!accepted) return { state: { ...next, log: [...next.log, { type: 'failed', player: playerId, country, reason: 'rejected', person, at: ctx.now }] } };
+	const used = usedNameProblem(next, person, personId);
+	if (used) return fail(next, 'name-used', used);
+	let won = setOwner(next, country, playerId);
+	won = {
+		...won,
+		players: won.players.map((p) => (p.id === playerId ? { ...p, names: [...p.names, person] } : p)),
+		usedNames: { ...won.usedNames, [personKey(person, personId)]: { player: playerId, person } },
+		log: [...won.log, { type: 'claimed', player: playerId, country, person, category: 'any', at: ctx.now }],
+	};
+	return { state: endTurn(won, ctx) };
 }
 
 // ---------------------------------------------------------------------------

@@ -50,6 +50,7 @@
 		<div>
 			<p class="label">Room</p>
 			<h1 class="code">{room.code}</h1>
+			{#if room.settings.testMode}<p class="test-badge" title="Everyone starts with one of each wildcard">TEST MODE</p>{/if}
 		</div>
 		<div class="share">
 			<label class="field-label" for="share-link">Invite friends with this link</label>
@@ -162,10 +163,20 @@
 					/>
 					<span>Free placement <small class="muted">(claim any free country)</small></span>
 				</label>
+				{#if CONFIG.testModeAvailable}
+					<label class="check">
+						<input
+							type="checkbox"
+							checked={room.settings.testMode === true}
+							onchange={(e) => setting('testMode', e.currentTarget.checked)}
+						/>
+						<span>Test mode <small class="muted">(everyone starts with one of each wildcard; not a real game)</small></span>
+					</label>
+				{/if}
 			</fieldset>
 			<p class="muted small">
-				Until the Wikipedia check arrives, the other players vote on each answer: it passes if more than half say yes (with
-				2 players, the other player decides). Friends &amp; Family must be unanimous.
+				Answers are checked on Wikipedia. If the check can’t decide, the other players vote: it passes if more than half say
+				yes (with 2 players, the other player decides). Friends &amp; Family is voted on and must be unanimous.
 			</p>
 		</section>
 	</div>
@@ -184,6 +195,18 @@
 </div>
 
 <style>
+	.test-badge {
+		display: inline-block;
+		margin: 4px 0 0;
+		padding: 2px 10px;
+		border-radius: 999px;
+		background: #fff;
+		color: var(--color-danger);
+		border: 2px solid var(--color-danger);
+		font-weight: var(--weight-bold);
+		font-size: var(--text-sm);
+		letter-spacing: 0.08em;
+	}
 	.lobby {
 		max-width: 60rem;
 		margin: 0 auto;

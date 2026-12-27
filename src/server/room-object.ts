@@ -14,9 +14,9 @@
 // table votes. Each player is sent only their own wildcard hand (2.6).
 import { DurableObject } from 'cloudflare:workers';
 import map from '../../public/assets/map/countries.json';
-import { CATEGORIES, type Category } from '../../shared/config';
-import type { Ctx, MapData } from '../../shared/engine';
-import { judge, personFacts, type Candidate } from '../../shared/wikidata';
+import { CATEGORIES } from '../../shared/config';
+import type { AnswerCategory, Ctx, MapData } from '../../shared/engine';
+import { judge, judgeAny, personFacts, type Candidate } from '../../shared/wikidata';
 import { getExtraPerson, judgeExtraPerson, searchExtraPeople } from '../lib/suggestions';
 import { d1Cache, searchPeople, wikidataSource } from './wikimedia';
 import {
@@ -254,7 +254,11 @@ export class RoomDurableObject extends DurableObject<Env> {
 
 		const step = this.room.game?.step;
 		const verdict =
-			step?.name === 'check' ? await this.runCheck(person, step.country, step.category) : ({ decided: false, reason: 'the turn changed' } as const);
+			step?.name === 'check'
+				? await this.runCheck(person, step.country, step.category)
+				: step?.name === 'race'
+					? await this.runCheck(person, step.country, 'any')
+					: ({ decided: false, reason: 'the turn changed' } as const);
 		// The room may have moved on while Wikidata answered: finishCheck ignores an old check.
 		this.room = finishCheck(this.room, token, verdict, this.gameCtx());
 		await this.save();
@@ -262,8 +266,22 @@ export class RoomDurableObject extends DurableObject<Env> {
 	}
 
 	/** Checks a picked person (rulebook 3.1): an approved extra person, or Wikidata. Never throws. */
-	private async runCheck(person: Candidate, country: string, category: Category): Promise<CheckVerdict> {
+	private async runCheck(person: Candidate, country: string, category: AnswerCategory): Promise<CheckVerdict> {
 		try {
+			if (category === 'any') {
+				// Revolution, Open Season: any category that can be checked (6.4).
+				if (person.id.startsWith('extra:')) {
+					const extra = await getExtraPerson(this.env.DB, Number(person.id.slice(6)));
+					if (!extra) return { decided: false, reason: 'that person was removed' };
+					return judgeExtraPerson(extra, country, extra.category === 'friends-family' ? 'athletes' : extra.category);
+				}
+				const cache = d1Cache(this.env.DB);
+				const facts = await personFacts(person.id, wikidataSource(cache, { maxRequests: 12 }), CODES, {
+					label: person.label,
+					description: person.description,
+				});
+				return judgeAny(facts, country, COUNTRY_NAMES);
+			}
 			if (!(CATEGORIES as readonly string[]).includes(category) || category === 'friends-family') {
 				return { decided: false, reason: 'this category is voted on' };
 			}

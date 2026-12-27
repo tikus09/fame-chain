@@ -661,10 +661,10 @@ describe('stubs for later phases', () => {
 	it('wildcards from later phases can’t be played yet', () => {
 		let s = newGame();
 		const anna = currentPlayerId(s);
-		s = wildcardTurn(s, 'spy');
+		s = wildcardTurn(s, 'attack');
 		s = wildcardTurn(s);
-		expect(playWildcard(s, anna, 'spy', ctx()).error?.code).toBe('not-implemented');
-		expect(playWildcard(s, anna, 'attack', ctx()).error?.message).toMatch(/don’t have/);
+		expect(playWildcard(s, anna, 'attack', ctx()).error?.code).toBe('not-implemented');
+		expect(playWildcard(s, anna, 'navy', ctx()).error?.message).toMatch(/don’t have/);
 	});
 
 	it('Fame, the shop and alliances answer "not yet" (Phase 7)', () => {

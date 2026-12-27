@@ -328,7 +328,7 @@ describe('Back-Up (Anytime): when another player fails to claim a country, one t
 		s = failClaim(s, 'B');
 		expect(can(s, 'p2', 'back-up')).toBeNull();
 		s = ok(playWildcard(s, 'p2', 'back-up', ctx(T0 + 2000)));
-		expect(s.step).toEqual({ name: 'name', category: 'athletes', country: 'B', deadline: T0 + 2000 + 30_000, actor: 'p2' });
+		expect(s.step).toEqual({ name: 'name', category: 'athletes', country: 'B', deadline: T0 + 2000 + 30_000, actor: 'p2', purpose: 'backup' });
 		expect(currentPlayerId(s)).toBe('p1'); // still Anna's turn
 		expect(submitName(s, 'p1', 'Anna Again', ctx()).error?.code).toBe('not-your-turn');
 		s = ok(submitName(s, 'p2', 'Ben Backup', ctx(T0 + 3000)));

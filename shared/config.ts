@@ -146,6 +146,18 @@ export const CONFIG = {
 	 */
 	backUpSeconds: 6,
 
+	/** 6.4 Shield: when Revolution or Swap targets a country, everyone sees a pause this long (the owner may play Shield). */
+	shieldSeconds: 6,
+	/** 6.4 Revolution: the owner has this long to name a new person from their country. */
+	revolutionSeconds: 15,
+	/** 6.4 Fortress: a protected country stays protected until the start of its owner's turn this many turns later. */
+	fortressRounds: 3,
+	/** 6.4 Spy: how many upcoming cards you see. */
+	spyCards: 3,
+
+	/** Test mode (host setting): everyone starts with one of each wildcard. Set to false to hide the setting. */
+	testModeAvailable: true,
+
 	/** Online rooms: room codes are this long (1.2). */
 	roomCodeLength: 5,
 
