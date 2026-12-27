@@ -89,6 +89,13 @@ and are checked before Wikipedia. The owner is the account whose email is the `A
 `npx wrangler secret put ADMIN_EMAIL` on Cloudflare, and `ADMIN_EMAIL=...` in `.dev.vars` locally
 (see `.dev.vars.example`).
 
+## Wildcards (Phase 6a)
+KnowItAll, Passport, Double Trouble and Back-Up work in online rooms and in `/play`. Your hand shows your
+cards (art in `public/assets/cards/wildcards/`); tap one to read it and play it when the rules allow.
+The rules are in `shared/engine.ts` (`canPlayWildcard`, `playWildcard`, `chooseCategory`), tested in
+`tests/wildcards.test.ts`. After every failed claim there's a short Back-Up pause for everyone
+(`CONFIG.backUpSeconds`). The other wildcards come in later phases.
+
 ## Accounts
 Email + password, written by hand (no auth library):
 - `src/lib/password.ts`: PBKDF2-SHA256 hashing with the built-in Web Crypto API.

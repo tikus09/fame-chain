@@ -102,6 +102,9 @@ function claimTurn(state: GameState, country: string, person: string, now = T0):
 	return ok(resolveCheck(s, id, true, ctx(now)));
 }
 
+/** Lets the short Back-Up pause after a failed claim run out (6.4). */
+const afterPause = (s: GameState): GameState => (s.step.name === 'backup' ? tick(s, ctx(s.step.deadline)) : s);
+
 /** A turn where the current player draws a wildcard (and so claims nothing). */
 function wildcardTurn(state: GameState, w: WildcardId = 'spy', now = T0): GameState {
 	return ok(draw(state, currentPlayerId(state), ctx(now, rngFrom(...wildR(w)))));
@@ -254,7 +257,10 @@ describe('2.1 turn steps', () => {
 		s = ok(resolveCheck(s, id, false, ctx()));
 		expect(s.owners).toEqual({});
 		expect(getPlayer(s, id).names).toEqual([]);
-		expect(s.log.at(-2)).toMatchObject({ type: 'failed', reason: 'rejected', country: 'B' });
+		expect(s.log.at(-1)).toMatchObject({ type: 'failed', reason: 'rejected', country: 'B' });
+		// The short Back-Up pause (6.4), then the next player's turn
+		expect(s.step).toMatchObject({ name: 'backup', country: 'B', failedBy: id });
+		expect(currentPlayerId(afterPause(s))).not.toBe(id);
 	});
 
 	it('step 4: you have 30 seconds to name a person; then you get nothing', () => {
@@ -269,10 +275,11 @@ describe('2.1 turn steps', () => {
 		// Time's up: the turn ends with nothing claimed
 		const late = tick(s, ctx(T0 + 30_000));
 		expect(late.owners).toEqual({});
-		expect(currentPlayerId(late)).not.toBe(id);
+		expect(late.step.name).toBe('backup');
+		expect(currentPlayerId(afterPause(late))).not.toBe(id);
 		expect(late.log).toContainEqual(expect.objectContaining({ type: 'failed', reason: 'time', country: 'B' }));
-		// A name sent after the deadline is too late
-		expect(submitName(s, id, 'Too Late', ctx(T0 + 31_000)).error?.code).toBe('not-your-turn');
+		// A name sent after the deadline is too late (it's the Back-Up pause now)
+		expect(submitName(s, id, 'Too Late', ctx(T0 + 31_000)).error?.code).toBe('wrong-step');
 	});
 
 	it('section 10: the answer timer can be 20 or 45 seconds', () => {
@@ -281,7 +288,7 @@ describe('2.1 turn steps', () => {
 			const id = currentPlayerId(s);
 			s = ok(pick(ok(draw(s, id, ctx())), id, 'A', ctx(T0)));
 			expect(tick(s, ctx(T0 + seconds * 1000 - 1)).step.name).toBe('name');
-			expect(tick(s, ctx(T0 + seconds * 1000)).step.name).toBe('draw');
+			expect(tick(s, ctx(T0 + seconds * 1000)).step.name).toBe('backup');
 		}
 	});
 
@@ -352,7 +359,7 @@ describe('2.4 names already used', () => {
 		let s = newGame();
 		const anna = currentPlayerId(s);
 		s = ok(pick(ok(draw(s, anna, ctx())), anna, 'A', ctx()));
-		s = ok(resolveCheck(ok(submitName(s, anna, 'Dual National', ctx())), anna, false, ctx()));
+		s = afterPause(ok(resolveCheck(ok(submitName(s, anna, 'Dual National', ctx())), anna, false, ctx())));
 		const ben = currentPlayerId(s);
 		s = ok(pick(ok(draw(s, ben, ctx())), ben, 'D', ctx()));
 		expect(submitName(s, ben, 'Dual National', ctx()).error).toBeUndefined();
@@ -374,7 +381,7 @@ describe('2.5 after a failed claim', () => {
 		const anna = currentPlayerId(s);
 		// Anna tries B (next to her A) and fails
 		s = ok(pick(ok(draw(s, anna, ctx())), anna, 'B', ctx()));
-		s = ok(resolveCheck(ok(submitName(s, anna, 'Wrong', ctx())), anna, false, ctx()));
+		s = afterPause(ok(resolveCheck(ok(submitName(s, anna, 'Wrong', ctx())), anna, false, ctx())));
 		expect(s.lastFailed).toEqual({ country: 'B', player: anna });
 		// Ben (owns C, next to B) draws as usual and may go for B straight away
 		const ben = currentPlayerId(s);
@@ -390,10 +397,10 @@ describe('2.5 after a failed claim', () => {
 		s = claimTurn(s, 'E', 'P2'); // Ben owns E
 		const anna = currentPlayerId(s);
 		s = ok(pick(ok(draw(s, anna, ctx())), anna, 'G', ctx()));
-		s = tick(s, ctx(T0 + 60_000)); // Anna runs out of time on G
+		s = afterPause(tick(s, ctx(T0 + 60_000))); // Anna runs out of time on G
 		const ben = currentPlayerId(s);
-		s = ok(draw(s, ben, ctx(T0 + 60_000)));
-		expect(pick(s, ben, 'G', ctx(T0 + 60_000)).error?.code).toBe('country-not-allowed');
+		s = ok(draw(s, ben, ctx(T0 + 70_000)));
+		expect(pick(s, ben, 'G', ctx(T0 + 70_000)).error?.code).toBe('country-not-allowed');
 	});
 });
 
@@ -551,7 +558,7 @@ describe('5 game clock and winning', () => {
 		let s = newGame(2, { timeLimitMinutes: 1 });
 		const anna = currentPlayerId(s);
 		s = ok(pick(ok(draw(s, anna, ctx(T0 + 50_000))), anna, 'B', ctx(T0 + 50_000)));
-		s = tick(s, ctx(T0 + 90_000));
+		s = afterPause(tick(s, ctx(T0 + 90_000)));
 		expect(s.step.name).toBe('over');
 		expect(s.owners).toEqual({});
 	});
@@ -644,20 +651,20 @@ describe('7.1 peace period', () => {
 		s = wildcardTurn(s); // anna: wildcard
 		const ben = currentPlayerId(s);
 		s = ok(pick(ok(draw(s, ben, ctx())), ben, 'B', ctx()));
-		s = tick(s, ctx(T0 + 60_000)); // ben: time out
+		s = afterPause(tick(s, ctx(T0 + 60_000))); // ben: time out
 		expect(getPlayer(s, anna).turnsTaken).toBe(3);
 		expect(getPlayer(s, ben).turnsTaken).toBe(3);
 	});
 });
 
 describe('stubs for later phases', () => {
-	it('wildcards in your hand can’t be played yet (Phase 6)', () => {
+	it('wildcards from later phases can’t be played yet', () => {
 		let s = newGame();
 		const anna = currentPlayerId(s);
-		s = wildcardTurn(s, 'passport');
+		s = wildcardTurn(s, 'spy');
 		s = wildcardTurn(s);
-		expect(playWildcard(s, anna, 'passport', ctx()).error?.code).toBe('not-implemented');
-		expect(playWildcard(s, anna, 'spy', ctx()).error?.code).toBe('wrong-step');
+		expect(playWildcard(s, anna, 'spy', ctx()).error?.code).toBe('not-implemented');
+		expect(playWildcard(s, anna, 'attack', ctx()).error?.message).toMatch(/don’t have/);
 	});
 
 	it('Fame, the shop and alliances answer "not yet" (Phase 7)', () => {

@@ -7,7 +7,7 @@
 	import Table from '../play/Table.svelte';
 	import SuggestPerson from './SuggestPerson.svelte';
 	import { CATEGORY_HINTS, CONFIG } from '../../../shared/config';
-	import { currentPlayerId, getPlayer, type MapData } from '../../../shared/engine';
+	import { actingPlayerId, canPlayWildcard, getPlayer, type MapData } from '../../../shared/engine';
 	import { playerOfUser, userOfPlayer, type RoomView } from '../../../shared/room';
 	import type { Candidate } from '../../../shared/wikidata';
 
@@ -68,7 +68,9 @@
 
 	// ---------- The vote ----------
 	const vote = $derived(room.vote);
-	const answerer = $derived(userOfPlayer(room, currentPlayerId(game)));
+	const answerer = $derived(userOfPlayer(room, actingPlayerId(game)));
+	// The Back-Up pause: a Play button for you if you hold Back-Up and may play it (nobody else sees it).
+	const backUpPlayers = $derived(me !== 'watching' && canPlayWildcard(game, me, 'back-up', map, now) === null ? [me] : []);
 	const iVote = $derived(!!vote && vote.voters.includes(you) && !(you in vote.votes));
 	const voteFraction = $derived(vote ? Math.max(0, Math.min(1, (vote.deadline - now) / (CONFIG.voteSeconds * 1000))) : 0);
 	const voteSecondsLeft = $derived(vote ? Math.max(0, Math.ceil((vote.deadline - now) / 1000)) : 0);
@@ -104,6 +106,9 @@
 	ondraw={() => send({ t: 'draw' })}
 	onpick={(country) => send({ t: 'pick', country })}
 	onname={(person) => send({ t: 'name', person })}
+	onplay={(_, wildcard) => send({ t: 'play', wildcard })}
+	oncategory={(category) => send({ t: 'category', category })}
+	{backUpPlayers}
 	name={game.step.name === 'name' && game.step.category !== 'friends-family' ? searchName : undefined}
 >
 	{#snippet actions()}
