@@ -12,9 +12,14 @@
 	import BoxedIn from './BoxedIn.svelte';
 	import Duel from './Duel.svelte';
 	import { DEFENCE_NAMES, SHOP_INFO } from './shop-info';
-	import { CATEGORIES, CATEGORY_HINTS, CATEGORY_NAMES, CONFIG, WILDCARD_NAMES, type Category, type WildcardId } from '../../../shared/config';
+	import { CATEGORIES, CATEGORY_HINTS, CATEGORY_NAMES, CONFIG, CONTINENT_NAMES, WILDCARD_NAMES, type Category, type WildcardId } from '../../../shared/config';
 	import {
 		actingPlayerId,
+		allyOf,
+		alliedChain,
+		empireScore,
+		endAllianceProblem,
+		tagInProblem,
 		nextPlayerId,
 		wildcardTargets,
 		attackProblem,
@@ -82,6 +87,14 @@
 		onoffer: (offer: Offer) => void;
 		/** 4.8: the neighbour (playerId) accepts or refuses. */
 		onrespond: (playerId: string, accept: boolean) => void;
+		/** 8.1: the player offered an alliance (playerId) accepts or refuses. */
+		onally: (playerId: string, accept: boolean) => void;
+		/** 8.4: the turn player ends their alliance. */
+		onendalliance: () => void;
+		/** 8.2: playerId tags in for their ally in the duel. */
+		ontagin: (playerId: string) => void;
+		/** 7.6 Blitz: the attacker switches category. */
+		onblitzcat: (category: Category) => void;
 		/**
 		 * During the Back-Up or Shield pause: the players this screen can play Back-Up
 		 * or Shield for (online: you, if you hold it and may play it).
@@ -116,6 +129,10 @@
 		onbuy,
 		onoffer,
 		onrespond,
+		onally,
+		onendalliance,
+		ontagin,
+		onblitzcat,
 		onattack,
 		onscout,
 		ongiveup,
@@ -160,13 +177,13 @@
 	// ---------- Playing a card that targets something (Fortress, Revolution, Swap, Sabotage) ----------
 	// The player picks on the board (and, for Sabotage, a category) before the card is played.
 	type Targeting = { player: string; wildcard: WildcardId; country?: string; give?: string };
-	const TARGETED: readonly WildcardId[] = ['fortress', 'revolution', 'swap', 'sabotage', 'embargo', 'attack', 'navy'];
+	const TARGETED: readonly WildcardId[] = ['fortress', 'revolution', 'swap', 'sabotage', 'embargo', 'attack', 'navy', 'alliance', 'betrayal'];
 	let targeting = $state<Targeting | null>(null);
 	const targets = $derived(targeting ? wildcardTargets(game, targeting.player, targeting.wildcard, map) : null);
 	const targetStage = $derived(
 		!targeting
 			? null
-			: targeting.wildcard === 'embargo'
+			: targeting.wildcard === 'embargo' || targeting.wildcard === 'alliance'
 				? 'player'
 				: !targeting.country
 				? 'country'
@@ -187,7 +204,7 @@
 	function targetPick(code: string) {
 		if (!targeting) return;
 		const t: Targeting = targetStage === 'give' ? { ...targeting, give: code } : { ...targeting, country: code };
-		const done = t.wildcard === 'fortress' || t.wildcard === 'revolution' || t.wildcard === 'attack' || t.wildcard === 'navy' || (t.wildcard === 'swap' && t.give);
+		const done = t.wildcard === 'fortress' || t.wildcard === 'revolution' || t.wildcard === 'attack' || t.wildcard === 'navy' || t.wildcard === 'betrayal' || (t.wildcard === 'swap' && t.give);
 		if (done) finishTargeting(t);
 		else targeting = t;
 	}
@@ -196,7 +213,10 @@
 	});
 	const targetPrompt = $derived.by(() => {
 		if (!targeting) return '';
-		if (targetStage === 'player') return 'Pick a player: they get no Fame at the start of their next turn.';
+		if (targetStage === 'player')
+			return targeting.wildcard === 'alliance'
+				? 'Offer an alliance to a player who isn’t in one. They can accept or refuse; the card is used up either way.'
+				: 'Pick a player: they get no Fame at the start of their next turn.';
 		if (targetStage === 'give') return `Now pick one of your countries to give in exchange for ${country(targeting.country!)}.`;
 		if (targetStage === 'category') return `Choose the category for ${nameOf(nextPlayerId(game))}’s turn (${country(targeting.country!)}).`;
 		switch (targeting.wildcard) {
@@ -208,6 +228,8 @@
 				return 'Pick a country to attack: another player’s, next to yours. The duel starts after a short pause.';
 			case 'navy':
 				return 'Pick a country to attack: any country another player owns. The duel starts after a short pause.';
+			case 'betrayal':
+				return `Pick one of ${nameOf(allyOf(game, targeting.player) ?? '')}’s countries. Your alliance ends and you duel for it (+${CONFIG.betrayalExtraSeconds} s per answer).`;
 			case 'swap':
 				return 'Pick the country you want (one another player owns).';
 			default:
@@ -245,8 +267,11 @@
 	/** 7: everyone sees the attack: the country under attack, and the attacker's countries next to it. */
 	const highlights = $derived.by(() => {
 		const a = game.attack;
-		if (!a) return {};
-		const out: Record<string, 'target' | 'attacker'> = { [a.country]: 'target' };
+		// 8: allied countries are outlined (dashed gold), so alliances show on the map.
+		const out: Record<string, 'target' | 'attacker' | 'ally'> = {};
+		for (const [code, id] of Object.entries(game.owners)) if (allyOf(game, id)) out[code] = 'ally';
+		if (!a) return out;
+		out[a.country] = 'target';
 		for (const n of map.neighbours[a.country] ?? []) if (game.owners[n] === a.attacker) out[n] = 'attacker';
 		return out;
 	});
@@ -266,7 +291,14 @@
 	const attackedThisTurn = $derived((effects.attacks ?? 0) > 0);
 
 	const owners = $derived(Object.fromEntries(Object.entries(game.owners).map(([code, id]) => [code, getPlayer(game, id).colour])));
-	const ownerNames = $derived(Object.fromEntries(Object.entries(game.owners).map(([code, id]) => [code, nameOf(id)])));
+	const ownerNames = $derived(
+		Object.fromEntries(
+			Object.entries(game.owners).map(([code, id]) => {
+				const ally = allyOf(game, id);
+				return [code, ally ? `${nameOf(id)} (🤝 allied with ${nameOf(ally)})` : nameOf(id)];
+			}),
+		),
+	);
 	const claimable = $derived(step.name === 'pick' ? claimableCountries(game, current.id, map) : []);
 	// Only the player picking sees the glowing choices; everyone sees the country being named.
 	const selectable = $derived(
@@ -294,7 +326,7 @@
 		Object.fromEntries(
 			game.players.map((p) => {
 				const owned = countriesOf(game, p.id);
-				return [p.id, { countries: owned.length, chain: largestChain(owned, map) }];
+				return [p.id, { countries: owned.length, chain: largestChain(owned, map), score: empireScore(owned) }];
 			}),
 		),
 	);
@@ -320,7 +352,8 @@
 			return { src: cardSrc(c), alt: CATEGORY_NAMES[c] };
 		}
 		if (step.name === 'shield') {
-			const w = step.action === 'attack' && game.attack?.via === 'navy' ? 'navy' : step.action;
+			const via = game.attack?.via;
+			const w = step.action === 'attack' && (via === 'navy' || via === 'betrayal') ? via : step.action;
 			return { src: `/assets/cards/wildcards/wild-${w}.svg`, alt: `Wildcard: ${WILDCARD_NAMES[w]}` };
 		}
 		if (step.name === 'race') return { src: '/assets/cards/wildcards/wild-open-season.svg', alt: 'Wildcard: Open Season' };
@@ -356,7 +389,10 @@
 					case 'shield':
 					case 'attack':
 					case 'navy':
-						return null; // the "shielded" / "attack" lines say it
+					case 'betrayal':
+						return null; // the "shielded" / "attack" / "alliance-ended" lines say it
+					case 'alliance':
+						return `🤝 ${nameOf(e.player)} offers ${nameOf(e.target ?? '')} an alliance.`;
 					case 'revolution':
 						return `${nameOf(e.player)} played Revolution on ${country(e.country ?? '')}.`;
 					case 'swap':
@@ -384,11 +420,29 @@
 				}.`;
 			case 'duel-category':
 				return `Duel for ${country(e.country)}: ${CATEGORY_NAMES[e.category]}${e.scouted ? ' (Scouts)' : ''}.`;
+			case 'alliance':
+				return e.accepted
+					? `🤝 ${nameOf(e.to)} accepted: ${nameOf(e.player)} and ${nameOf(e.to)} are allies.`
+					: `${nameOf(e.to)} ${e.timedOut ? 'didn’t answer' : 'refused'} ${nameOf(e.player)}’s alliance offer.`;
+			case 'alliance-ended':
+				return e.betrayal
+					? `🗡️ Betrayal! ${nameOf(e.player)} ends the alliance with ${nameOf(e.other)} and attacks.`
+					: `${nameOf(e.player)} ended the alliance with ${nameOf(e.other)}.`;
+			case 'tagged':
+				return `🤝 ${nameOf(e.player)} tags in for ${nameOf(e.for)}.`;
+			case 'blitz-start':
+				return `⚡ Blitz on ${country(e.country)}: ${nameOf(e.player)} has ${e.seconds} s for ${CONFIG.blitzCategories.length} names.`;
+			case 'blitz-named':
+				return `⚡ ${e.person} (${CATEGORY_NAMES[e.category]})${e.by ? `, named by ${nameOf(e.by)}` : ''}.`;
+			case 'blitz-miss':
+				return `⚡ ${e.person ?? 'That answer'} didn’t count for ${CATEGORY_NAMES[e.category]}: try another.`;
 			case 'duel-skip':
 				return `${nameOf(e.player)} used a skip in the duel for ${country(e.country)}.`;
 			case 'attack-result': {
 				const how =
 					e.reason === 'time' ? ` ran out of time` : e.reason === 'passed' ? ` gave up` : `’s answer${e.person ? ` “${e.person}”` : ''} was rejected`;
+				if (e.blitz && e.winner === e.player) return `⚡ ${nameOf(e.player)} won the Blitz and conquered ${country(e.country)} from ${nameOf(e.defender)}.${e.defences ? ` It keeps a ${DEFENCE_NAMES[e.defences]}.` : ''}`;
+				if (e.blitz) return `🛡️ ${nameOf(e.defender)} held ${country(e.country)}: ${nameOf(e.player)}${how} in the Blitz.${e.reparations ? ` Reparations: ⭐ ${e.reparations}.` : ''}`;
 				return e.winner === e.player
 					? `⚔️ ${nameOf(e.player)} conquered ${country(e.country)} from ${nameOf(e.defender)}: ${nameOf(e.loser)}${how}.${e.defences ? ` It keeps a ${DEFENCE_NAMES[e.defences]}.` : ''}`
 					: `🛡️ ${nameOf(e.defender)} held ${country(e.country)}: ${nameOf(e.loser)}${how}.${e.reparations ? ` Reparations: ⭐ ${e.reparations}.` : ''}`;
@@ -495,8 +549,10 @@
 						Math.min(
 							1,
 							(step.paused ? step.paused.remainingMs : step.deadline - now) /
-								((purpose === 'duel'
-									? duelSecondsFor(game, actor.id)
+								((purpose === 'blitz'
+									? (game.attack?.blitz?.seconds ?? CONFIG.blitzSeconds)
+									: purpose === 'duel'
+									? duelSecondsFor(game, step.for ?? actor.id)
 									: purpose === 'defend'
 									? CONFIG.revolutionSeconds
 									: game.settings.answerSeconds + (effects.extraTime && actor.id === current.id ? CONFIG.extraTimeSeconds : 0)) *
@@ -514,14 +570,24 @@
 		isMe: me === id,
 		income: withFame ? fameIncome(game, id, map) : null,
 		passages: (game.passages ?? []).filter((p) => p.player === id).map((p) => `${nameOf(p.through)} (${p.turnsLeft} ${p.turnsLeft === 1 ? 'turn' : 'turns'})`),
+		ally: allyName(id),
 	});
+	/** 8: who a player is allied with, and the allies' combined chain (8.3). */
+	function allyName(id: string): { name: string; colour: string; chain: number } | null {
+		const ally = allyOf(game, id);
+		return ally ? { name: nameOf(ally), colour: getPlayer(game, ally).colour, chain: alliedChain(game, [id, ally], map) } : null;
+	}
+	/** 8.4: end your alliance at the start of your turn. */
+	const endAllianceWhy = $derived(endAllianceProblem(game, current.id));
+	/** 8.2: the players this screen can tag in for their ally (online: you, if you may). */
+	const tagPlayers = $derived(game.players.filter((p) => (me === null || me === p.id) && tagInProblem(game, p.id) === null).map((p) => p.id));
 
 	// ---------- Fame and the shop (section 9; Slow-paced and Infinite) ----------
 	/** The shop is open to the turn player on their turn: before drawing, picking, or while naming their own answer. */
 	const shopOpen = $derived(
 		withFame &&
 			(me === null || me === current.id) &&
-			(step.name === 'draw' || step.name === 'pick' || (step.name === 'name' && actor.id === current.id && purpose !== 'race' && purpose !== 'defend' && purpose !== 'duel')),
+			(step.name === 'draw' || step.name === 'pick' || (step.name === 'name' && actor.id === current.id && purpose !== 'race' && purpose !== 'defend' && purpose !== 'duel' && purpose !== 'blitz')),
 	);
 	/** 4.8: the player picking holds a Passage: say so where they pick. */
 	const passageHint = $derived.by(() => {
@@ -556,7 +622,20 @@
 			<p class="backup-note">If it’s accepted, {current.name} trades {country(step.give ?? '')} for {country(step.country)}.</p>
 			{:else if purpose === 'duel'}
 				<h2>⚔️ Duel: {catName(step.category)} from {country(step.country)}</h2>
-				<p class="backup-note">{actor.id === me || me === null ? `${actor.name}: your go` : `${actor.name}’s go`} ({duelSecondsFor(game, actor.id)} s per answer).</p>
+				<p class="backup-note">
+					{#if step.for}
+						{actor.name} tags in for {nameOf(step.for)}.
+					{:else}
+						{actor.id === me || me === null ? `${actor.name}: your go` : `${actor.name}’s go`}
+					{/if}
+					({duelSecondsFor(game, step.for ?? actor.id)} s per answer).
+				</p>
+			{:else if purpose === 'blitz'}
+				<h2>⚡ Blitz: {catName(step.category)} from {country(step.country)}</h2>
+				<p class="backup-note">
+					{step.for ? `${actor.name} tags in for ${nameOf(step.for)}` : actor.id === me || me === null ? `${actor.name}: name one person for each category` : `${actor.name} is naming one person for each category`}
+					({game.attack?.blitz?.done.length ?? 0} of {CONFIG.blitzCategories.length} done; the clock stops while an answer is checked).
+				</p>
 			{:else if purpose === 'race'}
 				<h2>Open Season: {country(step.country)}</h2>
 			<p class="backup-note">
@@ -705,6 +784,27 @@
 							<p class="muted">Waiting for {nameOf(step.to)} to accept or refuse…</p>
 						{/if}
 						{@render pauseTimer(step.deadline, CONFIG.offerSeconds)}
+					{:else if step.name === 'alliance'}
+						<!-- 8.1: the alliance offer waits for the other player -->
+						<h2>🤝 Alliance offer</h2>
+						<p>
+							{nameOf(step.from)} offers {nameOf(step.to)} an alliance: you can’t attack, Revolution, Swap or Sabotage each other, your
+							countries count as connected, and together a chain of {CONFIG.allianceWinChain} wins when the time runs out.
+						</p>
+						{#if me === null || me === step.to}
+							<div class="buttons">
+								<button type="button" class="btn btn-accept" onclick={() => onally(step.to, true)}>
+									✓ Accept{me === null ? ` (${nameOf(step.to)})` : ''}
+								</button>
+								<button type="button" class="btn btn-reject" onclick={() => onally(step.to, false)}>
+									✗ Refuse{me === null ? ` (${nameOf(step.to)})` : ''}
+								</button>
+							</div>
+							<p class="muted small">No answer in time counts as a refusal.</p>
+						{:else}
+							<p class="muted">Waiting for {nameOf(step.to)} to accept or refuse…</p>
+						{/if}
+						{@render pauseTimer(step.deadline, CONFIG.allianceOfferSeconds)}
 					{:else if step.name === 'draw' && attacking}
 					<!-- 9.4: attack with Fame (or 9.7's free attack): pick the country on the map -->
 					<h2>⚔️ {attacking === 'free' ? 'Free attack' : 'Attack'}</h2>
@@ -747,7 +847,7 @@
 							<p class="muted">Everyone sees the category.</p>
 						{/if}
 						{#if effects.played === 'spy'}<p class="muted"><b>Spy:</b> the cards are in the order you chose.</p>{/if}
-						{#if effects.played === 'fortress' || effects.played === 'sabotage' || effects.played === 'reverse' || effects.played === 'jackpot' || effects.played === 'embargo'}
+						{#if effects.played === 'fortress' || effects.played === 'sabotage' || effects.played === 'reverse' || effects.played === 'jackpot' || effects.played === 'embargo' || effects.played === 'alliance'}
 							<p class="muted">{WILDCARD_NAMES[effects.played]} played. Now play your turn as usual.</p>
 						{/if}
 						{#if lastDraw?.player === current.id && lastDraw.card.kind === 'wildcard' && effects.played}
@@ -765,6 +865,17 @@
 							{/if}
 							{#if freeAttack}
 								<button type="button" class="btn btn-attack" onclick={() => (attacking = 'free')}>⚔️ Free attack</button>
+							{/if}
+							{#if endAllianceWhy === null}
+								<!-- 8.4: end the alliance peacefully at the start of your turn -->
+								<button
+									type="button"
+									class="btn btn-ghost-dark"
+									title="End your alliance with {nameOf(allyOf(game, current.id) ?? '')} (then play your turn as usual)"
+									onclick={() => confirm(`End your alliance with ${nameOf(allyOf(game, current.id) ?? '')}?`) && onendalliance()}
+								>
+									🤝 End alliance
+								</button>
 							{/if}
 						</div>
 						{#if withFame && attackWhy}<p class="muted small">Attack: {attackWhy}</p>{/if}
@@ -814,7 +925,7 @@
 					{#if step.action === 'attack'}
 						<h2>⚔️ {nameOf(step.by)} attacks {country(step.country)}!</h2>
 						<p>
-							{nameOf(step.by)} challenges {nameOf(step.owner)}’s {country(step.country)} to a duel{game.defences?.[step.country]
+							{nameOf(step.by)} challenges {nameOf(step.owner)}’s {country(step.country)} to {game.settings.attackStyle === 'blitz' && game.attack?.via !== 'betrayal' ? 'a Blitz' : 'a duel'}{game.defences?.[step.country]
 								? ` (it has a ${DEFENCE_NAMES[game.defences[step.country]]})`
 								: ''}.
 						</p>
@@ -875,7 +986,7 @@
 					{#if canAct}
 						<p>
 							<b>{me ? 'You' : current.name}</b>, pick a free country
-							{firstCountry || game.settings.freePlacement || effects.anywhere ? 'anywhere on the map' : `next to ${me ? 'your' : 'their'} empire`}{effects.anywhere ? ' (Passport)' : ''}{passageHint}. The ones you can
+							{firstCountry || game.settings.freePlacement || effects.anywhere ? 'anywhere on the map' : `next to ${me ? 'your' : 'their'} empire${allyOf(game, current.id) ? ` or ${nameOf(allyOf(game, current.id) ?? '')}’s (your ally)` : ''}`}{effects.anywhere ? ' (Passport)' : ''}{passageHint}. The ones you can
 							pick are glowing ({claimable.length}).
 						</p>
 						{#if game.lastFailed && claimable.includes(game.lastFailed.country)}
@@ -912,7 +1023,8 @@
 					{@render answerTimer()}
 				{:else if step.name === 'check'}
 					{#if backUpTry}<p class="backup-note">{actor.name}’s Back-Up try</p>{/if}
-					{#if purpose === 'duel'}<p class="backup-note">⚔️ Duel: {actor.name}’s answer</p>{/if}
+					{#if purpose === 'duel'}<p class="backup-note">⚔️ Duel: {actor.name}’s answer{step.for ? ` for ${nameOf(step.for)}` : ''}</p>{/if}
+					{#if purpose === 'blitz'}<p class="backup-note">⚡ Blitz: {actor.name}’s answer for {catName(step.category)} (the clock is stopped)</p>{/if}
 					{#if purpose === 'defend' || purpose === 'revolt' || purpose === 'swap' || purpose === 'race'}
 						<p class="backup-note">
 							{purpose === 'defend' ? 'Revolution: the owner’s answer' : purpose === 'revolt' ? 'Revolution' : purpose === 'swap' ? 'Swap' : 'Open Season'}
@@ -935,7 +1047,7 @@
 				{/if}
 
 				{#if game.attack && (step.name === 'name' || step.name === 'check' || step.name === 'scout') }
-					<Duel {game} {me} {nameOf} {country} {ongiveup} onreinforce={(id) => onbuy(id, 'reinforcements')} />
+					<Duel {game} {me} {nameOf} {country} {ongiveup} onreinforce={(id) => onbuy(id, 'reinforcements')} {tagPlayers} {ontagin} {onblitzcat} />
 				{/if}
 
 				{#if shopOpen && !targeting && !attacking}
@@ -971,13 +1083,23 @@
 		<div class="over-backdrop">
 			<div class="over panel" role="dialog" aria-modal="true" aria-labelledby="over-heading">
 				<h2 id="over-heading">
-					{#if game.result.winners.length === 1}
+					{#if game.result.alliances?.length}
+						🤝 {game.result.winners.map(nameOf).join(' and ')} win together!
+					{:else if game.result.winners.length === 1}
 						{nameOf(game.result.winners[0])} wins!
 					{:else}
 						{game.result.winners.map(nameOf).join(' and ')} share the win!
 					{/if}
 				</h2>
-				<p class="muted">Biggest empire when the time ran out. Ties go to the longest chain.</p>
+				{#if game.result.alliances?.length}
+					<p class="muted">
+						Allies whose empires together form a chain of {CONFIG.allianceWinChain} or more win together ({game.result.alliances
+							.map((a) => `${a.players.map(nameOf).join(' + ')}: chain ${a.chain}`)
+							.join('; ')}).
+					</p>
+				{:else}
+					<p class="muted">Biggest empire when the time ran out. Ties go to the longest chain.</p>
+				{/if}
 				<ol class="standings">
 					{#each game.result.standings as s (s.player)}
 						<li style:--colour={getPlayer(game, s.player).colour}>
@@ -985,6 +1107,14 @@
 							<span class="who">{nameOf(s.player)}</span>
 							<span>{s.score} {s.score === 1 ? 'point' : 'points'}</span>
 							<span class="muted">chain {s.chain}</span>
+							{#if s.breakdown}
+								<!-- 5.3: how the score is made up -->
+								<span class="breakdown">
+									{s.breakdown.countries} {s.breakdown.countries === 1 ? 'country' : 'countries'}{s.breakdown.starred
+										? ` (${s.breakdown.starred} ★ worth ${CONFIG.starredPoints})`
+										: ''} = {s.breakdown.countryPoints}{#each s.breakdown.continents as c (c.continent)}{` + ${CONTINENT_NAMES[c.continent]} ${c.bonus}`}{/each}
+								</span>
+							{/if}
 						</li>
 					{/each}
 				</ol>
@@ -1346,9 +1476,17 @@
 	}
 	.standings li {
 		display: flex;
+		flex-wrap: wrap;
 		align-items: center;
-		gap: 10px;
+		gap: 2px 10px;
 		font-weight: var(--weight-semibold);
+	}
+	.breakdown {
+		flex-basis: 100%;
+		padding-left: 34px;
+		font-size: var(--text-sm);
+		font-weight: var(--weight-regular);
+		color: var(--color-ink-muted);
 	}
 	.standings .who {
 		flex: 1;

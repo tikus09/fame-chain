@@ -147,6 +147,17 @@
 						{/each}
 					</select>
 				</label>
+				<label class="field">
+					<span class="field-label">Attack style</span>
+					<select
+						class="input"
+						value={room.settings.attackStyle ?? 'duel'}
+						onchange={(e) => setting('attackStyle', e.currentTarget.value as 'duel' | 'blitz')}
+					>
+						<option value="duel">Duel: take turns naming people (7.4)</option>
+						<option value="blitz">Blitz: the attacker names {CONFIG.blitzCategories.length} people in {CONFIG.blitzSeconds} s (7.6)</option>
+					</select>
+				</label>
 				<label class="check">
 					<input
 						type="checkbox"

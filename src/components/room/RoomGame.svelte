@@ -139,6 +139,10 @@
 	onendturn={() => send({ t: 'endturn' })}
 	onoffer={(offer) => send({ t: 'offer', ...offer })}
 	onrespond={(_, accept) => send({ t: 'respond', accept })}
+	onally={(_, accept) => send({ t: 'ally', accept })}
+	onendalliance={() => send({ t: 'endalliance' })}
+	ontagin={() => send({ t: 'tagin' })}
+	onblitzcat={(category) => send({ t: 'blitzcat', category })}
 	{anytimePlayers}
 	race={me !== 'watching' ? raceSearch : undefined}
 	name={game.step.name === 'name' && game.step.category !== 'friends-family' ? searchName : undefined}

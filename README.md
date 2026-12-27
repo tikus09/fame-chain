@@ -47,7 +47,7 @@ Try it at `/board`. The zoom and pan maths is in `src/lib/board.ts`.
 - `shared/config.ts`: every tunable number (card odds, timers, peace period, colours, the 18 wildcards).
 - `shared/engine.ts`: the Slow-paced rules as pure functions. Each action (`draw`, `pick`, `submitName`,
   `resolveCheck`) takes the state and returns a new one, with randomness and the time passed in, so the
-  server can run the same code later. Alliances are a typed stub for now.
+  server can run the same code later.
 - `tests/engine.test.ts`: a test for every rule, named after the rulebook section.
 - `/play`: a hot-seat game for 2–5 players on one screen. Accept / Reject buttons stand in for the
   Wikipedia check until Phase 5. The game is saved in the browser, so a refresh doesn't lose it.
@@ -99,7 +99,7 @@ The rules are in `shared/engine.ts` (`canPlayWildcard`, `wildcardTargets`, `play
 claim there's a short Back-Up pause for everyone (`CONFIG.backUpSeconds`), and whenever Revolution or Swap
 targets a country there's a short Shield pause (`CONFIG.shieldSeconds`). Online, Open Season is a race:
 everyone searches at once and the first accepted answer wins. Jackpot and Embargo came with Phase 7a;
-Attack and Navy came with attacks (7b); Alliance and Betrayal come with alliances (7c).
+Attack and Navy came with attacks (7b); Alliance and Betrayal with alliances (7c): all 18 can be played.
 
 **Test mode** (host setting in the lobby, and in the `/play` setup): every player starts with one of each
 playable wildcard and `CONFIG.testModeFame` Fame, there's no peace period, and the table shows a TEST MODE badge.
@@ -124,7 +124,30 @@ Scouts, Blitzkrieg in order; Navy any time) and the defences. Everyone sees the 
 country in red, the attacker's countries next to it dashed), a duel panel, and a feed line with the result.
 The rules are `attack`, `attackTargets`, `chooseScoutCategory`, `giveUp` and `endTurnAfterAttack` in
 `shared/engine.ts`, tested in `tests/attacks.test.ts`. Online, a duel answer the check can't decide is voted
-on by players outside the duel only (with none, it counts). Blitz (7.6) comes later.
+on by players outside the duel only (with none, it counts).
+
+## Alliances and Blitz (Phase 7c, Slow-paced)
+The **Alliance** wildcard offers an alliance to a player who isn't in one (20 s to accept; the card is used
+up either way). Allies can't Attack, Revolution, Swap or Sabotage each other; their countries count as
+connected (you can claim next to your ally's countries and attack countries that border them); once per duel
+you can **Tag in** and answer for your ally; and if their empires together form a chain of 15 when the time
+runs out, they win together (8.3). Either ally can **End alliance** at the start of their turn, or play
+**Betrayal**: the alliance ends and they duel the former ally for one of their countries (+15 s per answer).
+Alliances show on the seats ("🤝 Allied with…", with the shared chain) and on the map (dashed gold outlines).
+
+**Attack style** (room setting, 7.6): Duel (default) or **Blitz**. In a Blitz the attacker names one person
+from the target country for each of Athletes, History & Science, Celebrities and Fictional Characters
+(Friends & Family can't be checked automatically) within 60 s. A rejected name can be retried; the clock
+stops while a name is searched and checked; each defence level and Reinforcements take 10 s off (never below
+20 s); Veterans adds 5 s per category. Betrayal is always a duel. The numbers are in `CONFIG`
+(`allianceOfferSeconds`, `allianceWinChain`, `betrayalExtraSeconds`, `blitz…`); the rules are in
+`shared/engine.ts`, tested in `tests/alliances.test.ts`.
+
+## Empire Score (5.3)
+Starred countries (2 points) and each country's continent come from `public/assets/map/countries.json`
+(`starred`, `continent`), read by `shared/config.ts`. A whole continent adds its bonus to the score and to
+Fame income. Each seat shows the current score, and the game-over screen shows each player's breakdown.
+Tested in `tests/score.test.ts`.
 
 ## Accounts
 Email + password, written by hand (no auth library):

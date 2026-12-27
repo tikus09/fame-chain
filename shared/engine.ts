@@ -13,8 +13,7 @@
 //          draws as usual and may pick it only if it's a legal pick for them.
 //   - 4.8: until Fame and wildcards exist, a boxed-in player still draws; with a
 //          category card their turn passes with no claim.
-//   - 5.3: until the owner provides the starred countries and continents, every
-//          country is worth 1 point (see STARRED_COUNTRIES / CONTINENT_OF in config).
+//   - 5.3: the starred countries and continents come from countries.json (see config).
 //   - Phase 7a (section 9 and 4.8): Fame is collected when a turn starts. Passage goes
 //          "through the neighbour's block" for 2 of your turns (each accepted offer adds 2);
 //          offers only when boxed in, before drawing, at most 3 per turn, 20 s to answer.
@@ -60,7 +59,12 @@ export interface Settings {
 	freePlacement: boolean;
 	/** Test mode: every player starts with one of each wildcard (for trying cards out). */
 	testMode?: boolean;
+	/** 7.6 and section 10: attacks are a Duel (default) or a Blitz. */
+	attackStyle?: AttackStyle;
 }
+
+export const ATTACK_STYLES = ['duel', 'blitz'] as const;
+export type AttackStyle = (typeof ATTACK_STYLES)[number];
 
 export const DEFAULT_SETTINGS: Settings = {
 	mode: 'slow',
@@ -68,6 +72,7 @@ export const DEFAULT_SETTINGS: Settings = {
 	answerSeconds: CONFIG.answerSeconds,
 	friendsFamily: true,
 	freePlacement: false,
+	attackStyle: 'duel',
 };
 
 export interface Player {
@@ -108,8 +113,9 @@ export type AnswerCategory = Category | 'any';
  * - swap: Swap, the answer that makes the trade
  * - race: Open Season played on one screen: each player in turn
  * - duel: an answer in a duel (7.4); the actor is whoever's go it is
+ * - blitz: one of the attacker's answers in a Blitz (7.6)
  */
-export type AnswerPurpose = 'claim' | 'backup' | 'defend' | 'revolt' | 'swap' | 'race' | 'duel';
+export type AnswerPurpose = 'claim' | 'backup' | 'defend' | 'revolt' | 'swap' | 'race' | 'duel' | 'blitz';
 
 /** Why an answer failed: rejected by the check, the time ran out, or the player gave up (duel). */
 export type FailReason = 'rejected' | 'time' | 'passed';
@@ -136,6 +142,8 @@ export type Step =
 			give?: string;
 			/** Open Season on one screen: the players still to try after this one. */
 			queue?: string[];
+			/** 8.2 Tag in: the actor answers for their ally, this player (duel or Blitz). */
+			for?: string;
 			/** The answer timer is paused (online: while the server searches for people). */
 			paused?: { remainingMs: number; resumeBy: number };
 	  }
@@ -150,6 +158,7 @@ export type Step =
 			purpose?: AnswerPurpose;
 			give?: string;
 			queue?: string[];
+			for?: string;
 	  }
 	/**
 	 * A short pause after every failed claim (also when nobody holds Back-Up, so it
@@ -167,6 +176,8 @@ export type Step =
 	| { name: 'race'; country: string; deadline: number }
 	/** Passage or Buy-out (4.8): the boxed-in player's offer waits for the neighbour to accept or refuse. */
 	| { name: 'offer'; kind: DealKind; from: string; to: string; fame: number; country?: string; deadline: number }
+	/** 8.1 Alliance: the offer waits for the other player to accept or refuse. Then the turn goes on (play normally). */
+	| { name: 'alliance'; from: string; to: string; deadline: number }
 	| { name: 'over' };
 
 /** What the wildcard played this turn changes (6.2 "Changes your turn"). Reset every turn. */
@@ -207,8 +218,20 @@ export const defenceLevel = (d: DefenceId): number => DEFENCES.indexOf(d) + 1;
 export const SHOP_ITEMS = ['wildcard', 're-roll', 'extra-time', ...UPGRADES, ...DEFENCES, 'reinforcements'] as const;
 export type ShopItemId = (typeof SHOP_ITEMS)[number];
 
-/** How an attack was started: Fame (9.4), the Attack or Navy wildcard, or 9.7's free attack. */
-export type AttackVia = 'fame' | 'attack' | 'navy' | 'free';
+/** How an attack was started: Fame (9.4), the Attack, Navy or Betrayal wildcard, or 9.7's free attack. */
+export type AttackVia = 'fame' | 'attack' | 'navy' | 'free' | 'betrayal';
+
+/** 7.6 Blitz in progress: the categories done so far and the attacker's clock. */
+export interface Blitz {
+	/** The categories with an accepted answer. */
+	done: Category[];
+	/** The attacker's seconds before Veterans: 60, −10 per defence level, at least 20. */
+	baseSeconds: number;
+	/** All the attacker's seconds (with Veterans). */
+	seconds: number;
+	/** Time left on the attacker's clock, kept while an answer is checked (the clock stops then). */
+	msLeft: number;
+}
 
 /** The attack in progress (7.4, 9.5): from the Shield pause to the end of the duel. */
 export interface Attack {
@@ -224,8 +247,14 @@ export interface Attack {
 	skips: number;
 	/** Reinforcements bought for this duel (once per duel). */
 	reinforced?: boolean;
-	/** The duel so far, in order: a name, or a skip. */
-	names: { player: string; person?: string; skipped?: boolean }[];
+	/** The duel so far, in order: a name, or a skip. `by`: the ally who tagged in and gave it (8.2). */
+	names: { player: string; person?: string; skipped?: boolean; by?: string }[];
+	/** Betrayal: extra seconds on every answer in this duel (both players). */
+	bonusSeconds?: number;
+	/** 8.2 Tag in: the players (attacker or defender) whose ally has tagged in already (once per duel). */
+	tagged?: string[];
+	/** 7.6: this attack is a Blitz instead of a duel. */
+	blitz?: Blitz;
 }
 
 /** 4.8 Passage: `player` may cross `through`'s countries for `turnsLeft` more of their own turns (this one included). */
@@ -265,6 +294,8 @@ export type GameEvent =
 			reparations?: number;
 			/** Attacker won: the defence level left on the country. */
 			defences?: number;
+			/** 7.6: it was a Blitz. */
+			blitz?: boolean;
 			at: number;
 	  }
 	/** Revolution: the owner named someone in time and keeps the country. */
@@ -294,6 +325,18 @@ export type GameEvent =
 	| { type: 'offered'; kind: DealKind; player: string; to: string; fame: number; country?: string; at: number }
 	/** 4.8: the neighbour's answer (no answer in time counts as a refusal). */
 	| { type: 'deal'; kind: DealKind; player: string; to: string; fame: number; country?: string; accepted: boolean; timedOut?: boolean; at: number }
+	/** 8.1: the answer to an alliance offer (no answer in time counts as a refusal). `player` made the offer. */
+	| { type: 'alliance'; player: string; to: string; accepted: boolean; timedOut?: boolean; at: number }
+	/** 8.4: `player` ended their alliance with `other`, peacefully or by Betrayal. */
+	| { type: 'alliance-ended'; player: string; other: string; betrayal?: boolean; at: number }
+	/** 8.2: `player` tagged in to answer for their ally `for` in the duel for `country`. */
+	| { type: 'tagged'; player: string; for: string; country: string; at: number }
+	/** 7.6: the Blitz starts with this many seconds for the attacker. */
+	| { type: 'blitz-start'; player: string; country: string; seconds: number; at: number }
+	/** 7.6: an accepted Blitz answer (`by`: the ally who tagged in). */
+	| { type: 'blitz-named'; player: string; country: string; category: Category; person: string; by?: string; at: number }
+	/** 7.6: a rejected Blitz answer (the attacker may try again while time is left). */
+	| { type: 'blitz-miss'; player: string; country: string; category: Category; person?: string; at: number }
 	| { type: 'game-over'; winners: string[]; at: number };
 
 export interface Standing {
@@ -301,6 +344,8 @@ export interface Standing {
 	score: number;
 	countries: number;
 	chain: number;
+	/** 5.3: how the score is made up (stars, continents). */
+	breakdown?: ScoreBreakdown;
 }
 
 export interface GameResult {
@@ -308,6 +353,8 @@ export interface GameResult {
 	winners: string[];
 	/** Best first. */
 	standings: Standing[];
+	/** 8.3: allies who won together, with their combined chain. */
+	alliances?: { players: [string, string]; chain: number }[];
 }
 
 export interface GameState {
@@ -331,6 +378,8 @@ export interface GameState {
 	fortresses: Record<string, { owner: string; roundsLeft: number }>;
 	/** 4.8: active Passages (Slow-paced and Infinite). */
 	passages?: Passage[];
+	/** Section 8: the alliances, each a pair of player ids (a player is in at most one). */
+	alliances?: [string, string][];
 	/** 9.5: defences, country → level (1 Wall, 2 Fort, 3 Castle). They belong to the country, whoever owns it. */
 	defences?: Record<string, number>;
 	/** 7: the attack in progress, or null. */
@@ -448,6 +497,7 @@ export function settingsProblem(settings: Settings): string | null {
 	if (typeof settings.friendsFamily !== 'boolean' || typeof settings.freePlacement !== 'boolean') {
 		return 'Invalid settings.';
 	}
+	if (settings.attackStyle !== undefined && !ATTACK_STYLES.includes(settings.attackStyle)) return 'The attack style must be Duel or Blitz.';
 	return null;
 }
 
@@ -498,6 +548,7 @@ export function createGame(
 			upcoming: [],
 			fortresses: {},
 			passages: [],
+			alliances: [],
 			sabotage: null,
 			owners: {},
 			usedNames: {},
@@ -530,6 +581,26 @@ export const getPlayer = <P extends { id: string }>(state: { players: P[] }, id:
 export const countriesOf = (state: Pick<GameState, 'owners'>, playerId: string): string[] =>
 	Object.keys(state.owners).filter((code) => state.owners[code] === playerId);
 
+/** Section 8: this player's ally, or null if they're not in an alliance. */
+export function allyOf(state: Partial<Pick<GameState, 'alliances'>>, playerId: string): string | null {
+	const pair = (state.alliances ?? []).find((p) => p.includes(playerId));
+	return pair ? (pair[0] === playerId ? pair[1] : pair[0]) : null;
+}
+
+/** 8.2: your countries and your ally's, which count as connected (for claiming, attacking and the shared chain). */
+export function withAllyCountries(state: Pick<GameState, 'owners'> & Partial<Pick<GameState, 'alliances'>>, playerId: string): string[] {
+	const ally = allyOf(state, playerId);
+	return Object.keys(state.owners).filter((code) => state.owners[code] === playerId || (ally !== null && state.owners[code] === ally));
+}
+
+/** 8.3: the allies' combined chain: their largest group of connected countries, counting both empires. */
+export function alliedChain(state: Pick<GameState, 'owners'>, pair: readonly [string, string], map: MapData): number {
+	return largestChain(
+		Object.keys(state.owners).filter((code) => pair.includes(state.owners[code])),
+		map,
+	);
+}
+
 /** Who is answering now: a Back-Up player during their try (6.4), otherwise the player whose turn it is. */
 export function actingPlayerId(state: Pick<GameState, 'turnOrder' | 'turnIndex' | 'step'>): string {
 	const step = state.step;
@@ -542,7 +613,7 @@ export function actingPlayerId(state: Pick<GameState, 'turnOrder' | 'turnIndex' 
  * With free placement on (section 10), or Passport played this turn (6.4), any free country.
  */
 export function claimableCountries(
-	state: Pick<GameState, 'owners' | 'settings'> & Partial<Pick<GameState, 'turnEffects' | 'turnOrder' | 'turnIndex' | 'passages'>>,
+	state: Pick<GameState, 'owners' | 'settings'> & Partial<Pick<GameState, 'turnEffects' | 'turnOrder' | 'turnIndex' | 'passages' | 'alliances'>>,
 	playerId: string,
 	map: MapData,
 ): string[] {
@@ -550,12 +621,14 @@ export function claimableCountries(
 	const mine = countriesOf(state, playerId);
 	const passport = !!state.turnEffects?.anywhere && !!state.turnOrder && state.turnOrder[state.turnIndex ?? 0] === playerId;
 	if (state.settings.freePlacement || passport || mine.length === 0) return map.codes.filter(isFree);
+	// 8.2: your ally's countries count as connected to yours: you may claim next to them too.
+	const base = withAllyCountries(state, playerId);
 	// 4.8 Passage: the countries of a neighbour you have a Passage through, connected
 	// to yours, count as yours for "next to" (the owner's decision: through their block).
 	const through = new Set((state.passages ?? []).filter((p) => p.player === playerId && p.turnsLeft > 0).map((p) => p.through));
-	const reach = new Set(mine);
+	const reach = new Set(base);
 	if (through.size > 0) {
-		const queue = [...mine];
+		const queue = [...base];
 		while (queue.length > 0) {
 			const code = queue.pop()!;
 			for (const n of map.neighbours[code] ?? []) {
@@ -575,19 +648,27 @@ export function claimableCountries(
  * 4.8 Boxed in: you own countries, but none of the countries next to yours is free
  * (Passages don't count: you can still buy more turns). Never with free placement.
  */
-export function isBoxedIn(state: Pick<GameState, 'owners' | 'settings'>, playerId: string, map: MapData): boolean {
+export function isBoxedIn(state: Pick<GameState, 'owners' | 'settings'> & Partial<Pick<GameState, 'alliances'>>, playerId: string, map: MapData): boolean {
 	if (state.settings.freePlacement) return false;
 	const mine = countriesOf(state, playerId);
-	return mine.length > 0 && claimableCountries({ owners: state.owners, settings: state.settings }, playerId, map).length === 0;
+	return mine.length > 0 && claimableCountries({ owners: state.owners, settings: state.settings, alliances: state.alliances }, playerId, map).length === 0;
 }
 
-/** 4.8: the players blocking you (owning a country next to yours), with their countries that touch yours (for Buy-out). */
-export function blockingNeighbours(state: Pick<GameState, 'owners'>, playerId: string, map: MapData): { player: string; countries: string[] }[] {
+/**
+ * 4.8: the players blocking you (owning a country next to yours), with their countries that touch yours (for Buy-out).
+ * 8.2: your ally's countries count as yours here, and your ally never blocks you.
+ */
+export function blockingNeighbours(
+	state: Pick<GameState, 'owners'> & Partial<Pick<GameState, 'alliances'>>,
+	playerId: string,
+	map: MapData,
+): { player: string; countries: string[] }[] {
 	const touching = new Map<string, Set<string>>();
-	for (const code of countriesOf(state, playerId)) {
+	const ally = allyOf(state, playerId);
+	for (const code of withAllyCountries(state, playerId)) {
 		for (const n of map.neighbours[code] ?? []) {
 			const owner = state.owners[n];
-			if (owner && owner !== playerId) {
+			if (owner && owner !== playerId && owner !== ally) {
 				if (!touching.has(owner)) touching.set(owner, new Set());
 				touching.get(owner)!.add(n);
 			}
@@ -693,18 +774,58 @@ export function empireScore(
 	starred: readonly string[] = STARRED_COUNTRIES,
 	continentOf: Readonly<Record<string, Continent>> = CONTINENT_OF,
 ): number {
+	return scoreBreakdown(owned, starred, continentOf).total;
+}
+
+/** 5.3: how an Empire Score is made up, for the game-over screen. */
+export interface ScoreBreakdown {
+	/** Countries owned (each worth 1, or 2 if starred). */
+	countries: number;
+	/** How many of them are starred. */
+	starred: number;
+	/** Points from countries: countries + 1 extra per starred one. */
+	countryPoints: number;
+	/** The whole continents owned, with their bonus. */
+	continents: { continent: Continent; bonus: number }[];
+	total: number;
+}
+
+export function scoreBreakdown(
+	owned: readonly string[],
+	starred: readonly string[] = STARRED_COUNTRIES,
+	continentOf: Readonly<Record<string, Continent>> = CONTINENT_OF,
+): ScoreBreakdown {
 	const stars = new Set(starred);
-	const score = owned.reduce((sum, code) => sum + (stars.has(code) ? CONFIG.starredPoints : 1), 0);
-	return score + continentBonus(owned, continentOf);
+	const starredOwned = owned.filter((code) => stars.has(code)).length;
+	const countryPoints = owned.length - starredOwned + starredOwned * CONFIG.starredPoints;
+	const mine = new Set(owned);
+	const continents: ScoreBreakdown['continents'] = [];
+	for (const continent of Object.keys(CONFIG.continentBonus) as Continent[]) {
+		const members = Object.keys(continentOf).filter((code) => continentOf[code] === continent);
+		if (members.length > 0 && members.every((code) => mine.has(code))) continents.push({ continent, bonus: CONFIG.continentBonus[continent] });
+	}
+	const total = countryPoints + continents.reduce((sum, c) => sum + c.bonus, 0);
+	return { countries: owned.length, starred: starredOwned, countryPoints, continents, total };
 }
 
 /** 5.3–5.5: standings, best first; the winners are everyone tied at the top on score and then chain. */
 export function computeResult(state: GameState, map: MapData): GameResult {
 	const standings = state.players.map((p): Standing => {
 		const owned = countriesOf(state, p.id);
-		return { player: p.id, score: empireScore(owned), countries: owned.length, chain: largestChain(owned, map) };
+		const breakdown = scoreBreakdown(owned);
+		return { player: p.id, score: breakdown.total, countries: owned.length, chain: largestChain(owned, map), breakdown };
 	});
 	standings.sort((a, b) => b.score - a.score || b.chain - a.chain);
+	// 8.3 and 5.6 (owner's decision: checked when the time runs out): allies whose empires together
+	// form a chain of 15 both win. If two alliances do, the longer combined chain wins (a tie: all of them).
+	const allied = (state.alliances ?? [])
+		.map((players) => ({ players, chain: alliedChain(state, players, map) }))
+		.filter((a) => a.chain >= CONFIG.allianceWinChain);
+	if (allied.length > 0) {
+		const best = Math.max(...allied.map((a) => a.chain));
+		const alliances = allied.filter((a) => a.chain === best);
+		return { winners: alliances.flatMap((a) => a.players), standings, alliances };
+	}
 	const top = standings[0];
 	const winners = standings.filter((s) => s.score === top.score && s.chain === top.chain).map((s) => s.player);
 	return { winners, standings };
@@ -794,6 +915,8 @@ export function tick(state: GameState, ctx: Ctx): GameState {
 	if (next.step.name === 'scout' && ctx.now >= next.step.deadline) next = startDuel(next, next.step.categories[0], true, { ...ctx, now: next.step.deadline });
 	// Passage or Buy-out: no answer in time counts as a refusal.
 	if (next.step.name === 'offer' && ctx.now >= next.step.deadline) next = settleOffer(next, false, next.step.deadline, true);
+	// Alliance: no answer in time counts as a refusal.
+	if (next.step.name === 'alliance' && ctx.now >= next.step.deadline) next = settleAlliance(next, false, next.step.deadline, true);
 	return next;
 }
 
@@ -995,33 +1118,65 @@ function answerOutcome(state: GameState, accepted: boolean, ctx: Ctx, failReason
 		case 'duel': {
 			// 7.4: accepted → the other player's go. Failed → that player loses the duel,
 			// unless they're the defender with a skip left (9.5: used automatically).
+			// 8.2 Tag in: the answer is given by an ally, for `side`.
 			const a = state.attack;
 			if (!a) return endTurn(state, ctx);
-			const other = player === a.attacker ? a.defender : a.attacker;
+			const side = step.for ?? player;
+			const by = step.for ? { by: player } : {};
+			const other = side === a.attacker ? a.defender : a.attacker;
 			if (accepted) {
 				const named = remember(state);
 				return nextDuelGo(
 					{
 						...named,
-						attack: { ...a, names: [...a.names, { player, person: person ?? '' }] },
-						log: [...named.log, { type: 'duel-named', player, country, person: person ?? '', at: ctx.now }],
+						attack: { ...a, names: [...a.names, { player: side, person: person ?? '', ...by }] },
+						log: [...named.log, { type: 'duel-named', player: side, country, person: person ?? '', at: ctx.now }],
 					},
 					other,
 					ctx,
 				);
 			}
-			if (player === a.defender && a.skips > 0) {
+			if (side === a.defender && a.skips > 0) {
 				return nextDuelGo(
 					{
 						...state,
-						attack: { ...a, skips: a.skips - 1, names: [...a.names, { player, skipped: true }] },
-						log: [...state.log, { type: 'duel-skip', player, country, reason: failReason, ...(person ? { person } : {}), at }],
+						attack: { ...a, skips: a.skips - 1, names: [...a.names, { player: side, skipped: true }] },
+						log: [...state.log, { type: 'duel-skip', player: side, country, reason: failReason, ...(person ? { person } : {}), at }],
 					},
 					a.attacker,
 					ctx,
 				);
 			}
-			return finishAttack(state, other, player, failReason, person, ctx);
+			return finishAttack(state, other, side, failReason, person, ctx);
+		}
+
+		case 'blitz': {
+			// 7.6: accepted → that category is done (all of them: the attacker wins). Rejected → try
+			// again while time is left (the clock stopped during the check). Time up or giving up → the attacker loses.
+			const a = state.attack;
+			const b = a?.blitz;
+			if (!a || !b || category === 'any') return endTurn(state, ctx);
+			const by = step.for ? { by: player } : {};
+			if (accepted) {
+				const named = remember(state);
+				const done = [...b.done, category];
+				const next: GameState = {
+					...named,
+					attack: { ...a, names: [...a.names, { player: a.attacker, person: person ?? '', ...by }], blitz: { ...b, done } },
+					log: [...named.log, { type: 'blitz-named', player: a.attacker, country, category, person: person ?? '', ...by, at: ctx.now }],
+				};
+				const left = CONFIG.blitzCategories.filter((c) => !done.includes(c));
+				if (left.length === 0) return finishAttack(next, a.attacker, a.defender, 'rejected', undefined, ctx);
+				return blitzGo(next, left[0], ctx);
+			}
+			if (failReason === 'rejected' && b.msLeft > 0) {
+				return blitzGo(
+					{ ...state, log: [...state.log, { type: 'blitz-miss', player: a.attacker, country, category, ...(person ? { person } : {}), at }] },
+					category,
+					ctx,
+				);
+			}
+			return finishAttack(state, a.defender, a.attacker, failReason, person, ctx);
 		}
 
 		case 'race': {
@@ -1046,6 +1201,8 @@ function goAhead(state: GameState, ctx: Ctx): GameState {
 		// 7.4: a category is drawn (never Friends & Family: owner's decision). Scouts: draw 2, pick one.
 		const a = state.attack;
 		if (!a) return endTurn(state, ctx);
+		// 7.6 Blitz (room setting). Betrayal is always a duel (the card says so: owner's decision).
+		if (state.settings.attackStyle === 'blitz' && a.via !== 'betrayal') return startBlitz(state, ctx);
 		if (hasUpgrade(state, a.attacker, 'scouts')) {
 			return { ...state, step: { name: 'scout', categories: duelCategories(CONFIG.scoutsCategories, ctx.rng), deadline: ctx.now + CONFIG.scoutsSeconds * 1000 } };
 		}
@@ -1174,10 +1331,17 @@ export function submitName(state: GameState, playerId: string, person: string, c
 	if (!normalizeName(person)) return fail(next, 'name-empty', 'Type a name first.');
 	const used = usedNameProblem(next, person, personId);
 	if (used) return fail(next, 'name-used', used);
-	const { category, country, actor, purpose, give, queue } = next.step;
+	const { category, country, actor, purpose, give, queue, for: side } = next.step;
+	// 7.6 Blitz: the attacker's clock stops while the answer is checked; keep the time left.
+	const a = next.attack;
+	const attackNow =
+		purpose === 'blitz' && a?.blitz
+			? { attack: { ...a, blitz: { ...a.blitz, msLeft: Math.max(0, next.step.paused ? next.step.paused.remainingMs : next.step.deadline - ctx.now) } } }
+			: {};
 	return {
 		state: {
 			...next,
+			...attackNow,
 			step: {
 				name: 'check',
 				category,
@@ -1188,6 +1352,7 @@ export function submitName(state: GameState, playerId: string, person: string, c
 				...(purpose ? { purpose } : {}),
 				...(give ? { give } : {}),
 				...(queue ? { queue } : {}),
+				...(side ? { for: side } : {}),
 			},
 		},
 	};
@@ -1264,7 +1429,7 @@ export function resumeAnswer(state: GameState, ctx: Ctx): GameState {
 // Phase 6b: Revolution, Swap, Open Season, Fortress, Sabotage, Spy, Reverse, Shield.
 // ---------------------------------------------------------------------------
 
-/** The wildcards that can be played so far. The others come in Phase 7 (attacks, Fame, alliances). */
+/** The wildcards that can be played (all 18 since Phase 7c). */
 export const PLAYABLE_WILDCARDS: readonly WildcardId[] = [
 	'knowitall',
 	'passport',
@@ -1282,6 +1447,8 @@ export const PLAYABLE_WILDCARDS: readonly WildcardId[] = [
 	'embargo',
 	'attack',
 	'navy',
+	'alliance',
+	'betrayal',
 ];
 
 /** 6.4: the wildcards that only exist in Slow-paced and Infinite (they need Fame). */
@@ -1294,7 +1461,7 @@ type WildcardView = Pick<
 	GameState,
 	'step' | 'turnOrder' | 'turnIndex' | 'turnEffects' | 'owners' | 'settings' | 'direction' | 'fortresses'
 > &
-	Partial<Pick<GameState, 'defences'>> & {
+	Partial<Pick<GameState, 'defences' | 'alliances'>> & {
 		players: { id: string; hand: WildcardId[] | null; turnsTaken: number; embargoed?: boolean; fame: number; upgrades?: UpgradeId[] }[];
 	};
 
@@ -1320,8 +1487,9 @@ export interface WildcardChoices {
 /** The countries and categories a card may target right now (for the page, and checked by the server). */
 export function wildcardTargets(state: WildcardView, playerId: string, wildcard: WildcardId, map: MapData): WildcardTargets {
 	const mine = Object.keys(state.owners).filter((c) => state.owners[c] === playerId);
-	// Revolution and Swap: another player's country, not protected by a Fortress.
-	const theirs = Object.keys(state.owners).filter((c) => state.owners[c] !== playerId && !state.fortresses[c]);
+	// Revolution and Swap: another player's country, not protected by a Fortress, and not your ally's (8.2).
+	const ally = allyOf(state, playerId);
+	const theirs = Object.keys(state.owners).filter((c) => state.owners[c] !== playerId && state.owners[c] !== ally && !state.fortresses[c]);
 	switch (wildcard) {
 		case 'fortress':
 			return { countries: mine.filter((c) => !state.fortresses[c]) };
@@ -1336,6 +1504,12 @@ export function wildcardTargets(state: WildcardView, playerId: string, wildcard:
 				categories: CATEGORIES.filter((c) => c !== 'friends-family' || state.settings.friendsFamily),
 			};
 		}
+		case 'alliance':
+			// 8.1: another player who isn't in an alliance.
+			return { players: state.players.filter((p) => p.id !== playerId && !allyOf(state, p.id)).map((p) => p.id) };
+		case 'betrayal':
+			// One of your ally's countries (not protected by a Fortress).
+			return { countries: attackTargets(state, playerId, map, 'betrayal') };
 		case 'attack':
 		case 'navy':
 			// 7.2: Attack: a country next to yours (anywhere with the Navy upgrade); Navy: anywhere.
@@ -1381,7 +1555,7 @@ export function canPlayWildcard(state: WildcardView, playerId: string, wildcard:
 	if (state.turnEffects.played) return 'You’ve already played a wildcard this turn.';
 	if (!START_OF_TURN.includes(wildcard)) return 'This wildcard can’t be played now.';
 	// After an attack (Blitzkrieg), only another attack.
-	if ((state.turnEffects.attacks ?? 0) > 0 && wildcard !== 'attack' && wildcard !== 'navy') return 'You attacked this turn: only another attack now.';
+	if ((state.turnEffects.attacks ?? 0) > 0 && wildcard !== 'attack' && wildcard !== 'navy' && wildcard !== 'betrayal') return 'You attacked this turn: only another attack now.';
 
 	const targets = wildcardTargets(state, playerId, wildcard, map);
 	switch (wildcard) {
@@ -1401,7 +1575,15 @@ export function canPlayWildcard(state: WildcardView, playerId: string, wildcard:
 		case 'fortress':
 			return targets.countries?.length ? null : 'You have no country to protect.';
 		case 'sabotage':
+			// 8.2: you can't Sabotage your ally.
+			if (allyOf(state, playerId) === nextPlayerId(state)) return `You can’t Sabotage your ally.`;
 			return targets.countries?.length ? null : 'The next player has no free country they could claim.';
+		case 'alliance':
+			if (allyOf(state, playerId)) return 'You’re already in an alliance (one at a time).';
+			return targets.players?.length ? null : 'Every other player is already in an alliance.';
+		case 'betrayal':
+			if (!allyOf(state, playerId)) return 'Betrayal ends an alliance: you aren’t in one.';
+			return attackProblem(state, playerId, map, 'betrayal');
 		case 'spy':
 		case 'reverse':
 		case 'jackpot':
@@ -1461,7 +1643,8 @@ export function playWildcard(state: GameState, playerId: string, wildcard: Wildc
 		const i = p.hand.indexOf(wildcard);
 		return { ...p, hand: [...p.hand.slice(0, i), ...p.hand.slice(i + 1)] };
 	});
-	const target = wildcard === 'sabotage' ? nextPlayerId(next) : wildcard === 'embargo' ? choices.player : undefined;
+	const target =
+		wildcard === 'sabotage' ? nextPlayerId(next) : wildcard === 'embargo' || wildcard === 'alliance' ? choices.player : wildcard === 'betrayal' ? (allyOf(next, playerId) ?? undefined) : undefined;
 	const played: GameState = {
 		...next,
 		players,
@@ -1571,6 +1754,17 @@ export function playWildcard(state: GameState, playerId: string, wildcard: Wildc
 			// Replaces your turn: a free attack (a Castle still costs 3 Fame extra).
 			const launched = launchAttack({ ...played, turnEffects: effects({}) }, playerId, choices.country!, wildcard, ctx);
 			return launched.error ? fail(next, 'cannot-play', launched.error.message) : launched;
+		}
+		case 'alliance':
+			// 8.1: the offer waits for the other player; the card is used up either way. Then play normally.
+			return {
+				state: { ...played, turnEffects: effects({}), step: { name: 'alliance', from: playerId, to: target!, deadline: ctx.now + CONFIG.allianceOfferSeconds * 1000 } },
+			};
+		case 'betrayal': {
+			// 8.4: end the alliance and duel your former ally straight away (+15 s per answer). Replaces your turn.
+			const launched = launchAttack({ ...played, turnEffects: effects({}) }, playerId, choices.country!, 'betrayal', ctx);
+			if (launched.error) return fail(next, 'cannot-play', launched.error.message);
+			return { state: breakAlliance(launched.state, playerId, true, ctx.now) };
 		}
 		case 'spy': {
 			// The next cards are decided now (hidden from everyone else) and shown to the spy.
@@ -1682,7 +1876,7 @@ function duelCategories(count: number, rng: () => number): Category[] {
 }
 
 type AttackView = Pick<GameState, 'step' | 'turnOrder' | 'turnIndex' | 'turnEffects' | 'settings' | 'owners' | 'fortresses'> &
-	Partial<Pick<GameState, 'defences'>> & { players: Pick<Player, 'id' | 'fame' | 'turnsTaken' | 'upgrades'>[] };
+	Partial<Pick<GameState, 'defences' | 'alliances'>> & { players: Pick<Player, 'id' | 'fame' | 'turnsTaken' | 'upgrades'>[] };
 
 /** 9.7: you own nothing and no country is free: one free attack on any country with no defences. */
 export function freeAttackAllowed(state: Pick<GameState, 'owners'>, playerId: string, map: MapData): boolean {
@@ -1695,10 +1889,15 @@ export function freeAttackAllowed(state: Pick<GameState, 'owners'>, playerId: st
  * or the Navy upgrade. 9.7's free attack: any country with no defences.
  */
 export function attackTargets(state: AttackView, playerId: string, map: MapData, via: AttackVia = 'fame'): string[] {
-	const theirs = Object.keys(state.owners).filter((c) => state.owners[c] !== playerId && !state.fortresses[c]);
+	const ally = allyOf(state, playerId);
+	// Betrayal: any of your ally's countries (yours and theirs count as connected, 8.2).
+	if (via === 'betrayal') return ally ? Object.keys(state.owners).filter((c) => state.owners[c] === ally && !state.fortresses[c]) : [];
+	// 8.2: you can't attack your ally.
+	const theirs = Object.keys(state.owners).filter((c) => state.owners[c] !== playerId && state.owners[c] !== ally && !state.fortresses[c]);
 	if (via === 'free') return theirs.filter((c) => !state.defences?.[c]);
 	if (via === 'navy' || hasUpgrade(state, playerId, 'navy')) return theirs;
-	const mine = new Set(countriesOf(state, playerId));
+	// 8.2: a country next to your ally's countries borders yours too.
+	const mine = new Set(withAllyCountries(state, playerId));
 	return theirs.filter((c) => (map.neighbours[c] ?? []).some((n) => mine.has(n)));
 }
 
@@ -1718,7 +1917,7 @@ export const attacksAllowed = (state: { players: Pick<Player, 'id' | 'upgrades'>
  */
 export function attackProblem(state: AttackView, playerId: string, map: MapData, via: AttackVia = 'fame'): string | null {
 	if (state.step.name === 'over') return 'The game is over.';
-	if (via !== 'attack' && via !== 'navy' && !fameOn(state.settings)) return 'Attacks with Fame are only in Slow-paced and Infinite.';
+	if (via !== 'attack' && via !== 'navy' && via !== 'betrayal' && !fameOn(state.settings)) return 'Attacks with Fame are only in Slow-paced and Infinite.';
 	if (currentPlayerId(state) !== playerId) return 'Attack on your own turn.';
 	if (state.step.name !== 'draw') return 'Attack at the start of your turn, instead of drawing.';
 	if (!peaceIsOver(state)) return `Not during the peace period: every player needs ${CONFIG.peaceTurnsPerPlayer} turns first.`;
@@ -1729,7 +1928,11 @@ export function attackProblem(state: AttackView, playerId: string, map: MapData,
 	}
 	if (via === 'free' && !freeAttackAllowed(state, playerId, map)) return 'The free attack is for when you have no countries and none are free.';
 	const targets = attackTargets(state, playerId, map, via);
-	if (targets.length === 0) return via === 'free' ? 'Every country has defences.' : 'No other player has a country next to yours you can attack (Fortress protects some).';
+	if (targets.length === 0) {
+		if (via === 'free') return 'Every country has defences.';
+		if (via === 'betrayal') return 'Fortress protects every one of your ally’s countries.';
+		return 'No other player has a country next to yours you can attack (Fortress protects some; allies can’t attack each other).';
+	}
 	const fame = state.players.find((p) => p.id === playerId)?.fame ?? 0;
 	const cheapest = Math.min(...targets.map((c) => attackCost(state, c, via)));
 	if (fame < cheapest) return `An attack costs ${cheapest} Fame (you have ${fame}).`;
@@ -1752,7 +1955,16 @@ function launchAttack(state: GameState, playerId: string, country: string, via: 
 			...state,
 			players: state.players.map((p) => (p.id === playerId ? { ...p, fame: p.fame - cost } : p)),
 			turnEffects: { ...state.turnEffects, claimsLeft: 0, attacks: (state.turnEffects.attacks ?? 0) + 1 },
-			attack: { attacker: playerId, defender, country, via, cost, skips: state.defences?.[country] ?? 0, names: [] },
+			attack: {
+				attacker: playerId,
+				defender,
+				country,
+				via,
+				cost,
+				skips: state.defences?.[country] ?? 0,
+				names: [],
+				...(via === 'betrayal' ? { bonusSeconds: CONFIG.betrayalExtraSeconds } : {}),
+			},
 			step: { name: 'shield', action: 'attack', by: playerId, owner: defender, country, deadline: ctx.now + CONFIG.shieldSeconds * 1000 },
 			log: [...state.log, { type: 'attack', player: playerId, defender, country, via, cost, at: ctx.now }],
 		},
@@ -1766,10 +1978,51 @@ export function attack(state: GameState, playerId: string, country: string, ctx:
 	return launchAttack(next, playerId, country, via, ctx);
 }
 
-/** Seconds for this player's answer in the duel: 15, +5 for the attacker with Veterans. */
+/** Seconds for this player's answer in the duel: 15, +5 for the attacker with Veterans, +15 in a Betrayal duel. */
 export function duelSecondsFor(state: Pick<GameState, 'attack'> & { players: Pick<Player, 'id' | 'upgrades'>[] }, playerId: string): number {
 	const a = state.attack;
-	return CONFIG.duelSeconds + (a && a.attacker === playerId && hasUpgrade(state, playerId, 'veterans') ? CONFIG.veteransSeconds : 0);
+	return CONFIG.duelSeconds + (a?.bonusSeconds ?? 0) + (a && a.attacker === playerId && hasUpgrade(state, playerId, 'veterans') ? CONFIG.veteransSeconds : 0);
+}
+
+/**
+ * 7.6 Blitz: the attacker's seconds. 60, minus 10 for each skip the defender has (defence level,
+ * Reinforcements), never below 20; then Veterans adds +5 per category (owner's decisions).
+ */
+export function blitzSeconds(skips: number, veterans: boolean): { baseSeconds: number; seconds: number } {
+	const baseSeconds = Math.max(CONFIG.blitzMinSeconds, CONFIG.blitzSeconds - CONFIG.blitzSecondsPerDefence * skips);
+	return { baseSeconds, seconds: baseSeconds + (veterans ? CONFIG.veteransSeconds * CONFIG.blitzCategories.length : 0) };
+}
+
+/** 7.6: the Blitz starts: the attacker's clock runs for all the categories together. */
+function startBlitz(state: GameState, ctx: Ctx): GameState {
+	const a = state.attack!;
+	const { baseSeconds, seconds } = blitzSeconds(a.skips, hasUpgrade(state, a.attacker, 'veterans'));
+	const next: GameState = {
+		...state,
+		attack: { ...a, blitz: { done: [], baseSeconds, seconds, msLeft: seconds * 1000 } },
+		log: [...state.log, { type: 'blitz-start', player: a.attacker, country: a.country, seconds, at: ctx.now }],
+	};
+	return blitzGo(next, CONFIG.blitzCategories[0], ctx);
+}
+
+/** 7.6: the attacker names someone for this category, with the time left on their Blitz clock. */
+function blitzGo(state: GameState, category: Category, ctx: Ctx): GameState {
+	const a = state.attack!;
+	return {
+		...state,
+		step: { name: 'name', category, country: a.country, deadline: ctx.now + (a.blitz?.msLeft ?? 0), actor: a.attacker, purpose: 'blitz' },
+	};
+}
+
+/** 7.6: the attacker switches to another category still to do (the clock keeps running). */
+export function chooseBlitzCategory(state: GameState, playerId: string, category: Category, ctx: Ctx): Outcome {
+	const next = tick(state, ctx);
+	const step = next.step;
+	const b = next.attack?.blitz;
+	if (step.name !== 'name' || step.purpose !== 'blitz' || !b) return fail(next, 'wrong-step', 'There’s no Blitz now.');
+	if (step.actor !== playerId) return fail(next, 'not-your-turn', 'It isn’t your Blitz.');
+	if (!CONFIG.blitzCategories.includes(category) || b.done.includes(category)) return fail(next, 'wrong-step', 'Pick a category you haven’t done yet.');
+	return { state: { ...next, step: { ...step, category } } };
 }
 
 /** 7.4 step 1–2: the category is set; the attacker answers first. */
@@ -1801,7 +2054,18 @@ function nextDuelGo(state: GameState, actor: string, ctx: Ctx): GameState {
 function finishAttack(state: GameState, winner: string, loser: string, reason: FailReason, person: string | undefined, ctx: Ctx): GameState {
 	const a = state.attack!;
 	let next: GameState = { ...state, attack: null };
-	const result = { type: 'attack-result' as const, player: a.attacker, defender: a.defender, country: a.country, winner, loser, reason, ...(person ? { person } : {}), at: ctx.now };
+	const result = {
+		type: 'attack-result' as const,
+		player: a.attacker,
+		defender: a.defender,
+		country: a.country,
+		winner,
+		loser,
+		reason,
+		...(person ? { person } : {}),
+		...(a.blitz ? { blitz: true } : {}),
+		at: ctx.now,
+	};
 	if (winner === a.attacker) {
 		const level = Math.max(0, (state.defences?.[a.country] ?? 0) - 1);
 		next = setOwner(next, a.country, a.attacker);
@@ -1843,10 +2107,10 @@ export function chooseScoutCategory(state: GameState, playerId: string, category
 	return { state: startDuel(next, category, true, ctx) };
 }
 
-/** Duel: give up this go (counts as a failed answer: the defender uses a skip if they have one). */
+/** Duel: give up this go (counts as a failed answer: the defender uses a skip if they have one). Blitz: give up the attack. */
 export function giveUp(state: GameState, playerId: string, ctx: Ctx): Outcome {
 	const next = tick(state, ctx);
-	if (next.step.name !== 'name' || next.step.purpose !== 'duel') return fail(next, 'wrong-step', 'You can only give up a go in a duel.');
+	if (next.step.name !== 'name' || (next.step.purpose !== 'duel' && next.step.purpose !== 'blitz')) return fail(next, 'wrong-step', 'You can only give up in a duel or a Blitz.');
 	if (next.step.actor !== playerId) return fail(next, 'not-your-turn', 'It isn’t your go.');
 	return { state: answerOutcome(next, false, ctx, 'passed') };
 }
@@ -1886,7 +2150,13 @@ export function defenceTargets(state: Pick<GameState, 'owners'> & Partial<Pick<G
 function ownAnswer(state: Pick<GameState, 'step' | 'turnOrder' | 'turnIndex'>): boolean {
 	const step = state.step;
 	if (step.name !== 'name') return false;
-	return (step.actor ?? currentPlayerId(state)) === currentPlayerId(state) && step.purpose !== 'race' && step.purpose !== 'defend' && step.purpose !== 'duel';
+	return (
+		(step.actor ?? currentPlayerId(state)) === currentPlayerId(state) &&
+		step.purpose !== 'race' &&
+		step.purpose !== 'defend' &&
+		step.purpose !== 'duel' &&
+		step.purpose !== 'blitz'
+	);
 }
 
 /**
@@ -1904,9 +2174,13 @@ export function shopProblem(state: ShopView, playerId: string, item: ShopItemId,
 	// 9.5 Reinforcements: bought by the defender during the duel for their country, once per duel.
 	if (item === 'reinforcements') {
 		const a = state.attack;
-		const inDuel = !!a && (state.step.name === 'scout' || ((state.step.name === 'name' || state.step.name === 'check') && state.step.purpose === 'duel'));
+		const inDuel =
+			!!a &&
+			(state.step.name === 'scout' || ((state.step.name === 'name' || state.step.name === 'check') && (state.step.purpose === 'duel' || state.step.purpose === 'blitz')));
 		if (!a || !inDuel || a.defender !== playerId) return 'Reinforcements are bought during a duel for your country.';
 		if (a.reinforced) return 'You’ve already sent Reinforcements in this duel.';
+		// 7.6 Blitz: Reinforcements take time off the attacker's clock, which never goes below the minimum.
+		if (a.blitz && a.blitz.baseSeconds <= CONFIG.blitzMinSeconds) return `The attacker already has the shortest Blitz time (${CONFIG.blitzMinSeconds} s).`;
 		return afford();
 	}
 	if (currentPlayerId(state) !== playerId) return 'You can shop on your own turn.';
@@ -2008,7 +2282,24 @@ export function buy(state: GameState, playerId: string, item: ShopItemId, ctx: C
 			};
 		case 'reinforcements': {
 			const a = next.attack!;
-			return { state: { ...next, players, attack: { ...a, skips: a.skips + 1, reinforced: true }, log: [...next.log, { ...bought, country: a.country }] } };
+			const log = [...next.log, { ...bought, country: a.country }];
+			if (a.blitz) {
+				// 7.6 Blitz: the attacker loses time (10 s, but never below the minimum).
+				const b = a.blitz;
+				const { baseSeconds, seconds } = blitzSeconds(a.skips + 1, hasUpgrade(next, a.attacker, 'veterans'));
+				const cut = (b.baseSeconds - baseSeconds) * 1000;
+				let step = next.step;
+				let msLeft = b.msLeft;
+				if (step.name === 'name') {
+					step = step.paused
+						? { ...step, paused: { ...step.paused, remainingMs: Math.max(0, step.paused.remainingMs - cut) } }
+						: { ...step, deadline: Math.max(ctx.now, step.deadline - cut) };
+				} else msLeft = Math.max(0, msLeft - cut);
+				return {
+					state: { ...next, players, step, attack: { ...a, skips: a.skips + 1, reinforced: true, blitz: { ...b, baseSeconds, seconds, msLeft } }, log },
+				};
+			}
+			return { state: { ...next, players, attack: { ...a, skips: a.skips + 1, reinforced: true }, log } };
 		}
 	}
 }
@@ -2107,9 +2398,101 @@ export function respondOffer(state: GameState, playerId: string, accept: boolean
 	return { state: settleOffer(next, accept === true, ctx.now) };
 }
 
-/** 8: offer another player an alliance (Phase 7; normally through the Alliance wildcard). */
-export function offerAlliance(state: GameState, playerId: string, to: string, ctx: Ctx): Outcome {
-	void playerId;
-	void to;
-	return fail(tick(state, ctx), 'not-implemented', 'Alliances come in a later phase.');
+// ---------------------------------------------------------------------------
+// Alliances (section 8). Phase 7c. Owner decisions:
+//   - The other player has 20 s to accept; no answer counts as a refusal. Either way the
+//     card is used up and the turn goes on as usual ("then play normally").
+//   - 8.2 "connected": you may claim free countries next to your ally's countries and attack
+//     countries that border them; the allies' combined chain counts for 8.3. Your own chain
+//     (Fame income, tie-breaks) stays your own.
+//   - 8.3: checked when the time runs out: allies with a combined chain of 15 both win.
+//   - 8.2 Tag in: once per duel (or Blitz) for each side, on your ally's go; you give that
+//     answer (a fresh duel timer; in a Blitz the attacker's clock keeps running). The name
+//     goes in your names box.
+//   - Betrayal: always a duel (also in Blitz rooms), +15 s per answer for both players.
+// ---------------------------------------------------------------------------
+
+/** 8.1: the other player's answer to the alliance offer (or no answer in time). The turn goes on. */
+function settleAlliance(state: GameState, accepted: boolean, at: number, timedOut = false): GameState {
+	const step = state.step;
+	if (step.name !== 'alliance') return state;
+	const { from, to } = step;
+	// Only one alliance each (8.1): if either is in one by now, it can't happen.
+	const ok = accepted && !allyOf(state, from) && !allyOf(state, to);
+	return {
+		...state,
+		step: { name: 'draw' },
+		alliances: ok ? [...(state.alliances ?? []), [from, to]] : (state.alliances ?? []),
+		log: [...state.log, { type: 'alliance', player: from, to, accepted: ok, ...(timedOut ? { timedOut: true } : {}), at }],
+	};
+}
+
+/** 8.1: the player offered an alliance accepts or refuses it. */
+export function respondAlliance(state: GameState, playerId: string, accept: boolean, ctx: Ctx): Outcome {
+	const next = tick(state, ctx);
+	if (next.step.name === 'over') return fail(next, 'game-over', 'The game is over.');
+	if (next.step.name !== 'alliance') return fail(next, 'wrong-step', 'There’s no alliance offer to answer.');
+	if (next.step.to !== playerId) return fail(next, 'not-your-turn', 'This offer isn’t for you.');
+	return { state: settleAlliance(next, accept === true, ctx.now) };
+}
+
+/** Removes `playerId`'s alliance and says so in the log (8.4: peacefully, or by Betrayal). */
+function breakAlliance(state: GameState, playerId: string, betrayal: boolean, at: number): GameState {
+	const other = allyOf(state, playerId);
+	if (!other) return state;
+	return {
+		...state,
+		alliances: (state.alliances ?? []).filter((p) => !p.includes(playerId)),
+		log: [...state.log, { type: 'alliance-ended', player: playerId, other, ...(betrayal ? { betrayal: true } : {}), at }],
+	};
+}
+
+/** Why `playerId` can't end their alliance now (8.4), or null. At the start of their own turn. */
+export function endAllianceProblem(state: Pick<GameState, 'step' | 'turnOrder' | 'turnIndex' | 'turnEffects'> & Partial<Pick<GameState, 'alliances'>>, playerId: string): string | null {
+	if (!allyOf(state, playerId)) return 'You aren’t in an alliance.';
+	if (currentPlayerId(state) !== playerId) return 'End your alliance at the start of your own turn.';
+	if (state.step.name !== 'draw' || (state.turnEffects.attacks ?? 0) > 0) return 'End your alliance at the start of your turn, before you draw.';
+	return null;
+}
+
+/** 8.4: end your alliance peacefully at the start of your turn. Then play your turn as usual. */
+export function endAlliance(state: GameState, playerId: string, ctx: Ctx): Outcome {
+	const next = tick(state, ctx);
+	if (next.step.name === 'over') return fail(next, 'game-over', 'The game is over.');
+	const problem = endAllianceProblem(next, playerId);
+	if (problem) return fail(next, 'wrong-step', problem);
+	return { state: breakAlliance(next, playerId, false, ctx.now) };
+}
+
+/** Why `playerId` can't tag in now (8.2), or null: on their ally's go in a duel or Blitz, once per duel. */
+export function tagInProblem(state: Pick<GameState, 'step'> & Partial<Pick<GameState, 'attack' | 'alliances'>>, playerId: string): string | null {
+	const step = state.step;
+	const a = state.attack;
+	if (!a || step.name !== 'name' || (step.purpose !== 'duel' && step.purpose !== 'blitz')) return 'Tag in during a duel, on your ally’s go.';
+	if (step.for) return 'Someone has already tagged in for this go.';
+	const side = step.actor ?? '';
+	if (allyOf(state, playerId) !== side) return 'You can only tag in for your ally.';
+	if (playerId === a.attacker || playerId === a.defender) return 'You’re in this duel yourself.';
+	if (a.tagged?.includes(side)) return 'Once per duel: you’ve already tagged in.';
+	return null;
+}
+
+/** 8.2: tag in for your ally and give this answer for them (a duel: a fresh timer; a Blitz: the clock keeps running). */
+export function tagIn(state: GameState, playerId: string, ctx: Ctx): Outcome {
+	const next = tick(state, ctx);
+	if (next.step.name === 'over') return fail(next, 'game-over', 'The game is over.');
+	const problem = tagInProblem(next, playerId);
+	if (problem) return fail(next, 'wrong-step', problem);
+	const step = next.step;
+	const a = next.attack!;
+	if (step.name !== 'name') return fail(next, 'wrong-step', problem ?? 'Not now.');
+	const side = step.actor!;
+	const tagged: GameState = {
+		...next,
+		attack: { ...a, tagged: [...(a.tagged ?? []), side] },
+		log: [...next.log, { type: 'tagged', player: playerId, for: side, country: a.country, at: ctx.now }],
+	};
+	if (step.purpose === 'blitz') return { state: { ...tagged, step: { ...step, actor: playerId, for: side } } };
+	const { paused: _, ...rest } = step;
+	return { state: { ...tagged, step: { ...rest, actor: playerId, for: side, deadline: ctx.now + duelSecondsFor(next, side) * 1000 } } };
 }

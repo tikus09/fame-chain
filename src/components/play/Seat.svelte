@@ -1,7 +1,7 @@
 <script lang="ts">
 	// One player's place at the table: name in their colour, their empire, their
 	// wildcards, and their names box (rulebook 1.6: everyone can see it).
-	import { WILDCARD_NAMES } from '../../../shared/config';
+	import { CONFIG, WILDCARD_NAMES } from '../../../shared/config';
 	import type { FameIncome, PlayerView } from '../../../shared/engine';
 	import { SHOP_INFO } from './shop-info';
 
@@ -21,8 +21,12 @@
 		income?: FameIncome | null;
 		/** 4.8: the Passages this player holds, e.g. "Ben (2 turns)". */
 		passages?: string[];
+		/** 5.3 Empire Score (stars and continents count). */
+		score?: number;
+		/** Section 8: their ally, and the allies' combined chain (8.3). */
+		ally?: { name: string; colour: string; chain: number } | null;
 	}
-	let { player, countries, chain, active, order, online, isMe = false, income = null, passages = [] }: Props = $props();
+	let { player, countries, chain, active, order, online, isMe = false, income = null, passages = [], score, ally = null }: Props = $props();
 
 	// A short "+4" / "−3" pop whenever this player's Fame changes.
 	let pop = $state<{ delta: number; key: number } | null>(null);
@@ -71,6 +75,7 @@
 	<p class="stats">
 		<span><b>{countries}</b> {countries === 1 ? 'country' : 'countries'}</span>
 		<span>chain <b>{chain}</b></span>
+		{#if score !== undefined}<span title="Empire Score (5.3): 1 per country, 2 for starred ones, plus whole continents">score <b>{score}</b></span>{/if}
 		<span class="order">#{order} in turn order</span>
 	</p>
 	{#if income}
@@ -100,12 +105,18 @@
 			{/each}
 		</p>
 	{/if}
+	{#if ally}
+		<!-- Section 8: the alliance, and how far the shared chain is from the 15 that wins together (8.3) -->
+		<p class="tag ally" style:--ally={ally.colour} title="Allies can’t attack, Revolution, Swap or Sabotage each other; their countries count as connected; a shared chain of {CONFIG.allianceWinChain} wins together when the time runs out">
+			🤝 Allied with <span class="ally-dot" aria-hidden="true"></span><b>{ally.name}</b> · shared chain {ally.chain}/{CONFIG.allianceWinChain}
+		</p>
+	{/if}
 	{#each passages as passage (passage)}
 		<p class="tag passage" title="Passage (4.8): may claim on the other side of these countries">🚪 Passage through {passage}</p>
 	{/each}
 	{#if player.handSize > 0}
 		<!-- Your own wildcards by name; everyone else's only as a count (2.6: hands are secret). -->
-		<p class="hand" title="Wildcards in hand (playing them comes in a later phase)">
+		<p class="hand" title="Wildcards in hand">
 			🃏 {player.hand
 				? player.hand.map((w) => WILDCARD_NAMES[w]).join(', ')
 				: `${player.handSize} ${player.handSize === 1 ? 'wildcard' : 'wildcards'}`}
@@ -304,6 +315,23 @@
 		margin: 0;
 		font-size: 12px;
 		font-weight: var(--weight-semibold);
+	}
+	.ally {
+		display: flex;
+		align-items: center;
+		gap: 4px;
+		background: #fff;
+		color: var(--color-ink);
+		border: 2px dashed #b89d33;
+		border-radius: 999px;
+		padding: 0 8px;
+	}
+	.ally-dot {
+		width: 10px;
+		height: 10px;
+		border-radius: 50%;
+		background: var(--ally);
+		border: 1px solid #000;
 	}
 	.embargo {
 		background: #fff;

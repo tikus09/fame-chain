@@ -16,7 +16,6 @@ import {
 	getPlayer,
 	largestChain,
 	normalizeName,
-	offerAlliance,
 	peaceIsOver,
 	pick,
 	playWildcard,
@@ -612,7 +611,7 @@ describe('5 game clock and winning', () => {
 	});
 });
 
-describe('5.3 Empire Score (stars and continents, ready for when the lists arrive)', () => {
+describe('5.3 Empire Score (stars and continents passed in)', () => {
 	it('counts 1 per country, 2 for starred ones, plus whole-continent bonuses', () => {
 		expect(empireScore(['A', 'B', 'C'])).toBe(3);
 		expect(empireScore(['A', 'B', 'C'], ['B'], {})).toBe(4);
@@ -657,21 +656,12 @@ describe('7.1 peace period', () => {
 	});
 });
 
-describe('stubs for later phases', () => {
-	it('wildcards from later phases can’t be played yet', () => {
-		let s = newGame();
-		const anna = currentPlayerId(s);
-		s = wildcardTurn(s, 'alliance');
-		s = wildcardTurn(s);
-		expect(playWildcard(s, anna, 'alliance', ctx()).error?.code).toBe('not-implemented');
-		expect(playWildcard(s, anna, 'betrayal', ctx()).error?.message).toMatch(/don’t have/);
-	});
-
-	it('alliances answer "not yet" (Phase 7c); everyone starts with no Fame', () => {
+describe('wildcards you don’t hold', () => {
+	it('can’t be played; everyone starts with no Fame', () => {
 		const s = newGame();
-		const id = currentPlayerId(s);
-		expect(buy(s, id, 're-roll', ctx()).error?.code).toBe('cannot-buy');
-		expect(offerAlliance(s, id, s.turnOrder[1], ctx()).error?.code).toBe('not-implemented');
+		const anna = currentPlayerId(s);
+		expect(playWildcard(s, anna, 'betrayal', ctx()).error?.message).toMatch(/don’t have/);
+		expect(buy(s, anna, 're-roll', ctx()).error?.code).toBe('cannot-buy');
 		expect(s.players.every((p) => p.fame === 0)).toBe(true);
 	});
 });

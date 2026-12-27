@@ -2,803 +2,1203 @@
  "countries": [
   {
    "code": "ALB",
-   "name": "Albania"
+   "name": "Albania",
+   "continent": "europe",
+   "starred": false
   },
   {
    "code": "AND",
-   "name": "Andorra"
+   "name": "Andorra",
+   "continent": "europe",
+   "starred": true
   },
   {
    "code": "AUT",
-   "name": "Austria"
+   "name": "Austria",
+   "continent": "europe",
+   "starred": false
   },
   {
    "code": "BLR",
-   "name": "Belarus"
+   "name": "Belarus",
+   "continent": "europe",
+   "starred": false
   },
   {
    "code": "BEL",
-   "name": "Belgium"
+   "name": "Belgium",
+   "continent": "europe",
+   "starred": false
   },
   {
    "code": "BIH",
-   "name": "Bosnia and Herzegovina"
+   "name": "Bosnia and Herzegovina",
+   "continent": "europe",
+   "starred": false
   },
   {
    "code": "BGR",
-   "name": "Bulgaria"
+   "name": "Bulgaria",
+   "continent": "europe",
+   "starred": false
   },
   {
    "code": "HRV",
-   "name": "Croatia"
+   "name": "Croatia",
+   "continent": "europe",
+   "starred": false
   },
   {
    "code": "CZE",
-   "name": "Czech Republic"
+   "name": "Czech Republic",
+   "continent": "europe",
+   "starred": false
   },
   {
    "code": "DNK",
-   "name": "Denmark"
+   "name": "Denmark",
+   "continent": "europe",
+   "starred": false
   },
   {
    "code": "EST",
-   "name": "Estonia"
+   "name": "Estonia",
+   "continent": "europe",
+   "starred": false
   },
   {
    "code": "FIN",
-   "name": "Finland"
+   "name": "Finland",
+   "continent": "europe",
+   "starred": false
   },
   {
    "code": "FRA",
-   "name": "France"
+   "name": "France",
+   "continent": "europe",
+   "starred": false
   },
   {
    "code": "DEU",
-   "name": "Germany"
+   "name": "Germany",
+   "continent": "europe",
+   "starred": false
   },
   {
    "code": "GRC",
-   "name": "Greece"
+   "name": "Greece",
+   "continent": "europe",
+   "starred": false
   },
   {
    "code": "HUN",
-   "name": "Hungary"
+   "name": "Hungary",
+   "continent": "europe",
+   "starred": false
   },
   {
    "code": "ISL",
-   "name": "Iceland"
+   "name": "Iceland",
+   "continent": "europe",
+   "starred": false
   },
   {
    "code": "IRL",
-   "name": "Ireland"
+   "name": "Ireland",
+   "continent": "europe",
+   "starred": false
   },
   {
    "code": "ITA",
-   "name": "Italy"
+   "name": "Italy",
+   "continent": "europe",
+   "starred": false
   },
   {
    "code": "XKX",
-   "name": "Kosovo"
+   "name": "Kosovo",
+   "continent": "europe",
+   "starred": false
   },
   {
    "code": "LVA",
-   "name": "Latvia"
+   "name": "Latvia",
+   "continent": "europe",
+   "starred": false
   },
   {
    "code": "LIE",
-   "name": "Liechtenstein"
+   "name": "Liechtenstein",
+   "continent": "europe",
+   "starred": true
   },
   {
    "code": "LTU",
-   "name": "Lithuania"
+   "name": "Lithuania",
+   "continent": "europe",
+   "starred": false
   },
   {
    "code": "LUX",
-   "name": "Luxembourg"
+   "name": "Luxembourg",
+   "continent": "europe",
+   "starred": true
   },
   {
    "code": "MLT",
-   "name": "Malta"
+   "name": "Malta",
+   "continent": "europe",
+   "starred": true
   },
   {
    "code": "MDA",
-   "name": "Moldova"
+   "name": "Moldova",
+   "continent": "europe",
+   "starred": false
   },
   {
    "code": "MCO",
-   "name": "Monaco"
+   "name": "Monaco",
+   "continent": "europe",
+   "starred": true
   },
   {
    "code": "MNE",
-   "name": "Montenegro"
+   "name": "Montenegro",
+   "continent": "europe",
+   "starred": false
   },
   {
    "code": "NLD",
-   "name": "Netherlands"
+   "name": "Netherlands",
+   "continent": "europe",
+   "starred": false
   },
   {
    "code": "MKD",
-   "name": "North Macedonia"
+   "name": "North Macedonia",
+   "continent": "europe",
+   "starred": false
   },
   {
    "code": "NOR",
-   "name": "Norway"
+   "name": "Norway",
+   "continent": "europe",
+   "starred": false
   },
   {
    "code": "POL",
-   "name": "Poland"
+   "name": "Poland",
+   "continent": "europe",
+   "starred": false
   },
   {
    "code": "PRT",
-   "name": "Portugal"
+   "name": "Portugal",
+   "continent": "europe",
+   "starred": false
   },
   {
    "code": "ROU",
-   "name": "Romania"
+   "name": "Romania",
+   "continent": "europe",
+   "starred": false
   },
   {
    "code": "RUS",
-   "name": "Russia"
+   "name": "Russia",
+   "continent": "asia",
+   "starred": false
   },
   {
    "code": "SMR",
-   "name": "San Marino"
+   "name": "San Marino",
+   "continent": "europe",
+   "starred": true
   },
   {
    "code": "SRB",
-   "name": "Serbia"
+   "name": "Serbia",
+   "continent": "europe",
+   "starred": false
   },
   {
    "code": "SVK",
-   "name": "Slovakia"
+   "name": "Slovakia",
+   "continent": "europe",
+   "starred": false
   },
   {
    "code": "SVN",
-   "name": "Slovenia"
+   "name": "Slovenia",
+   "continent": "europe",
+   "starred": false
   },
   {
    "code": "ESP",
-   "name": "Spain"
+   "name": "Spain",
+   "continent": "europe",
+   "starred": false
   },
   {
    "code": "SWE",
-   "name": "Sweden"
+   "name": "Sweden",
+   "continent": "europe",
+   "starred": false
   },
   {
    "code": "CHE",
-   "name": "Switzerland"
+   "name": "Switzerland",
+   "continent": "europe",
+   "starred": false
   },
   {
    "code": "UKR",
-   "name": "Ukraine"
+   "name": "Ukraine",
+   "continent": "europe",
+   "starred": false
   },
   {
    "code": "VAT",
-   "name": "Vatican City"
+   "name": "Vatican City",
+   "continent": "europe",
+   "starred": true
   },
   {
    "code": "AFG",
-   "name": "Afghanistan"
+   "name": "Afghanistan",
+   "continent": "asia",
+   "starred": false
   },
   {
    "code": "ARM",
-   "name": "Armenia"
+   "name": "Armenia",
+   "continent": "asia",
+   "starred": false
   },
   {
    "code": "AZE",
-   "name": "Azerbaijan"
+   "name": "Azerbaijan",
+   "continent": "asia",
+   "starred": false
   },
   {
    "code": "BHR",
-   "name": "Bahrain"
+   "name": "Bahrain",
+   "continent": "asia",
+   "starred": true
   },
   {
    "code": "BGD",
-   "name": "Bangladesh"
+   "name": "Bangladesh",
+   "continent": "asia",
+   "starred": false
   },
   {
    "code": "BTN",
-   "name": "Bhutan"
+   "name": "Bhutan",
+   "continent": "asia",
+   "starred": true
   },
   {
    "code": "BRN",
-   "name": "Brunei"
+   "name": "Brunei",
+   "continent": "asia",
+   "starred": true
   },
   {
    "code": "KHM",
-   "name": "Cambodia"
+   "name": "Cambodia",
+   "continent": "asia",
+   "starred": false
   },
   {
    "code": "CHN",
-   "name": "China"
+   "name": "China",
+   "continent": "asia",
+   "starred": false
   },
   {
    "code": "CYP",
-   "name": "Cyprus"
+   "name": "Cyprus",
+   "continent": "europe",
+   "starred": false
   },
   {
    "code": "TLS",
-   "name": "East Timor"
+   "name": "East Timor",
+   "continent": "asia",
+   "starred": true
   },
   {
    "code": "GEO",
-   "name": "Georgia"
+   "name": "Georgia",
+   "continent": "asia",
+   "starred": false
   },
   {
    "code": "IND",
-   "name": "India"
+   "name": "India",
+   "continent": "asia",
+   "starred": false
   },
   {
    "code": "IDN",
-   "name": "Indonesia"
+   "name": "Indonesia",
+   "continent": "asia",
+   "starred": false
   },
   {
    "code": "IRN",
-   "name": "Iran"
+   "name": "Iran",
+   "continent": "asia",
+   "starred": false
   },
   {
    "code": "IRQ",
-   "name": "Iraq"
+   "name": "Iraq",
+   "continent": "asia",
+   "starred": false
   },
   {
    "code": "ISR",
-   "name": "Israel"
+   "name": "Israel",
+   "continent": "asia",
+   "starred": false
   },
   {
    "code": "JPN",
-   "name": "Japan"
+   "name": "Japan",
+   "continent": "asia",
+   "starred": false
   },
   {
    "code": "JOR",
-   "name": "Jordan"
+   "name": "Jordan",
+   "continent": "asia",
+   "starred": false
   },
   {
    "code": "KAZ",
-   "name": "Kazakhstan"
+   "name": "Kazakhstan",
+   "continent": "asia",
+   "starred": false
   },
   {
    "code": "KWT",
-   "name": "Kuwait"
+   "name": "Kuwait",
+   "continent": "asia",
+   "starred": false
   },
   {
    "code": "KGZ",
-   "name": "Kyrgyzstan"
+   "name": "Kyrgyzstan",
+   "continent": "asia",
+   "starred": false
   },
   {
    "code": "LAO",
-   "name": "Laos"
+   "name": "Laos",
+   "continent": "asia",
+   "starred": false
   },
   {
    "code": "LBN",
-   "name": "Lebanon"
+   "name": "Lebanon",
+   "continent": "asia",
+   "starred": false
   },
   {
    "code": "MYS",
-   "name": "Malaysia"
+   "name": "Malaysia",
+   "continent": "asia",
+   "starred": false
   },
   {
    "code": "MDV",
-   "name": "Maldives"
+   "name": "Maldives",
+   "continent": "asia",
+   "starred": true
   },
   {
    "code": "MNG",
-   "name": "Mongolia"
+   "name": "Mongolia",
+   "continent": "asia",
+   "starred": false
   },
   {
    "code": "MMR",
-   "name": "Myanmar"
+   "name": "Myanmar",
+   "continent": "asia",
+   "starred": false
   },
   {
    "code": "NPL",
-   "name": "Nepal"
+   "name": "Nepal",
+   "continent": "asia",
+   "starred": false
   },
   {
    "code": "PRK",
-   "name": "North Korea"
+   "name": "North Korea",
+   "continent": "asia",
+   "starred": false
   },
   {
    "code": "OMN",
-   "name": "Oman"
+   "name": "Oman",
+   "continent": "asia",
+   "starred": false
   },
   {
    "code": "PAK",
-   "name": "Pakistan"
+   "name": "Pakistan",
+   "continent": "asia",
+   "starred": false
   },
   {
    "code": "PHL",
-   "name": "Philippines"
+   "name": "Philippines",
+   "continent": "asia",
+   "starred": false
   },
   {
    "code": "QAT",
-   "name": "Qatar"
+   "name": "Qatar",
+   "continent": "asia",
+   "starred": false
   },
   {
    "code": "SAU",
-   "name": "Saudi Arabia"
+   "name": "Saudi Arabia",
+   "continent": "asia",
+   "starred": false
   },
   {
    "code": "SGP",
-   "name": "Singapore"
+   "name": "Singapore",
+   "continent": "asia",
+   "starred": true
   },
   {
    "code": "KOR",
-   "name": "South Korea"
+   "name": "South Korea",
+   "continent": "asia",
+   "starred": false
   },
   {
    "code": "LKA",
-   "name": "Sri Lanka"
+   "name": "Sri Lanka",
+   "continent": "asia",
+   "starred": false
   },
   {
    "code": "SYR",
-   "name": "Syria"
+   "name": "Syria",
+   "continent": "asia",
+   "starred": false
   },
   {
    "code": "TWN",
-   "name": "Taiwan"
+   "name": "Taiwan",
+   "continent": "asia",
+   "starred": false
   },
   {
    "code": "TJK",
-   "name": "Tajikistan"
+   "name": "Tajikistan",
+   "continent": "asia",
+   "starred": false
   },
   {
    "code": "THA",
-   "name": "Thailand"
+   "name": "Thailand",
+   "continent": "asia",
+   "starred": false
   },
   {
    "code": "TUR",
-   "name": "Turkey"
+   "name": "Turkey",
+   "continent": "asia",
+   "starred": false
   },
   {
    "code": "TKM",
-   "name": "Turkmenistan"
+   "name": "Turkmenistan",
+   "continent": "asia",
+   "starred": false
   },
   {
    "code": "ARE",
-   "name": "United Arab Emirates"
+   "name": "United Arab Emirates",
+   "continent": "asia",
+   "starred": false
   },
   {
    "code": "UZB",
-   "name": "Uzbekistan"
+   "name": "Uzbekistan",
+   "continent": "asia",
+   "starred": false
   },
   {
    "code": "VNM",
-   "name": "Vietnam"
+   "name": "Vietnam",
+   "continent": "asia",
+   "starred": false
   },
   {
    "code": "YEM",
-   "name": "Yemen"
+   "name": "Yemen",
+   "continent": "asia",
+   "starred": false
   },
   {
    "code": "DZA",
-   "name": "Algeria"
+   "name": "Algeria",
+   "continent": "africa",
+   "starred": false
   },
   {
    "code": "AGO",
-   "name": "Angola"
+   "name": "Angola",
+   "continent": "africa",
+   "starred": false
   },
   {
    "code": "BEN",
-   "name": "Benin"
+   "name": "Benin",
+   "continent": "africa",
+   "starred": false
   },
   {
    "code": "BWA",
-   "name": "Botswana"
+   "name": "Botswana",
+   "continent": "africa",
+   "starred": false
   },
   {
    "code": "BFA",
-   "name": "Burkina Faso"
+   "name": "Burkina Faso",
+   "continent": "africa",
+   "starred": false
   },
   {
    "code": "BDI",
-   "name": "Burundi"
+   "name": "Burundi",
+   "continent": "africa",
+   "starred": false
   },
   {
    "code": "CMR",
-   "name": "Cameroon"
+   "name": "Cameroon",
+   "continent": "africa",
+   "starred": false
   },
   {
    "code": "CPV",
-   "name": "Cape Verde"
+   "name": "Cape Verde",
+   "continent": "africa",
+   "starred": true
   },
   {
    "code": "CAF",
-   "name": "Central African Republic"
+   "name": "Central African Republic",
+   "continent": "africa",
+   "starred": false
   },
   {
    "code": "TCD",
-   "name": "Chad"
+   "name": "Chad",
+   "continent": "africa",
+   "starred": false
   },
   {
    "code": "COM",
-   "name": "Comoros"
+   "name": "Comoros",
+   "continent": "africa",
+   "starred": true
   },
   {
    "code": "COD",
-   "name": "Democratic Republic of the Congo"
+   "name": "Democratic Republic of the Congo",
+   "continent": "africa",
+   "starred": false
   },
   {
    "code": "DJI",
-   "name": "Djibouti"
+   "name": "Djibouti",
+   "continent": "africa",
+   "starred": false
   },
   {
    "code": "EGY",
-   "name": "Egypt"
+   "name": "Egypt",
+   "continent": "africa",
+   "starred": false
   },
   {
    "code": "GNQ",
-   "name": "Equatorial Guinea"
+   "name": "Equatorial Guinea",
+   "continent": "africa",
+   "starred": false
   },
   {
    "code": "ERI",
-   "name": "Eritrea"
+   "name": "Eritrea",
+   "continent": "africa",
+   "starred": false
   },
   {
    "code": "SWZ",
-   "name": "Eswatini"
+   "name": "Eswatini",
+   "continent": "africa",
+   "starred": false
   },
   {
    "code": "ETH",
-   "name": "Ethiopia"
+   "name": "Ethiopia",
+   "continent": "africa",
+   "starred": false
   },
   {
    "code": "GAB",
-   "name": "Gabon"
+   "name": "Gabon",
+   "continent": "africa",
+   "starred": false
   },
   {
    "code": "GMB",
-   "name": "Gambia"
+   "name": "Gambia",
+   "continent": "africa",
+   "starred": false
   },
   {
    "code": "GHA",
-   "name": "Ghana"
+   "name": "Ghana",
+   "continent": "africa",
+   "starred": false
   },
   {
    "code": "GIN",
-   "name": "Guinea"
+   "name": "Guinea",
+   "continent": "africa",
+   "starred": false
   },
   {
    "code": "GNB",
-   "name": "Guinea-Bissau"
+   "name": "Guinea-Bissau",
+   "continent": "africa",
+   "starred": false
   },
   {
    "code": "CIV",
-   "name": "Ivory Coast"
+   "name": "Ivory Coast",
+   "continent": "africa",
+   "starred": false
   },
   {
    "code": "KEN",
-   "name": "Kenya"
+   "name": "Kenya",
+   "continent": "africa",
+   "starred": false
   },
   {
    "code": "LSO",
-   "name": "Lesotho"
+   "name": "Lesotho",
+   "continent": "africa",
+   "starred": false
   },
   {
    "code": "LBR",
-   "name": "Liberia"
+   "name": "Liberia",
+   "continent": "africa",
+   "starred": false
   },
   {
    "code": "LBY",
-   "name": "Libya"
+   "name": "Libya",
+   "continent": "africa",
+   "starred": false
   },
   {
    "code": "MDG",
-   "name": "Madagascar"
+   "name": "Madagascar",
+   "continent": "africa",
+   "starred": false
   },
   {
    "code": "MWI",
-   "name": "Malawi"
+   "name": "Malawi",
+   "continent": "africa",
+   "starred": false
   },
   {
    "code": "MLI",
-   "name": "Mali"
+   "name": "Mali",
+   "continent": "africa",
+   "starred": false
   },
   {
    "code": "MRT",
-   "name": "Mauritania"
+   "name": "Mauritania",
+   "continent": "africa",
+   "starred": false
   },
   {
    "code": "MUS",
-   "name": "Mauritius"
+   "name": "Mauritius",
+   "continent": "africa",
+   "starred": true
   },
   {
    "code": "MAR",
-   "name": "Morocco"
+   "name": "Morocco",
+   "continent": "africa",
+   "starred": false
   },
   {
    "code": "MOZ",
-   "name": "Mozambique"
+   "name": "Mozambique",
+   "continent": "africa",
+   "starred": false
   },
   {
    "code": "NAM",
-   "name": "Namibia"
+   "name": "Namibia",
+   "continent": "africa",
+   "starred": false
   },
   {
    "code": "NER",
-   "name": "Niger"
+   "name": "Niger",
+   "continent": "africa",
+   "starred": false
   },
   {
    "code": "NGA",
-   "name": "Nigeria"
+   "name": "Nigeria",
+   "continent": "africa",
+   "starred": false
   },
   {
    "code": "COG",
-   "name": "Republic of the Congo"
+   "name": "Republic of the Congo",
+   "continent": "africa",
+   "starred": false
   },
   {
    "code": "RWA",
-   "name": "Rwanda"
+   "name": "Rwanda",
+   "continent": "africa",
+   "starred": false
   },
   {
    "code": "STP",
-   "name": "São Tomé and Príncipe"
+   "name": "São Tomé and Príncipe",
+   "continent": "africa",
+   "starred": true
   },
   {
    "code": "SEN",
-   "name": "Senegal"
+   "name": "Senegal",
+   "continent": "africa",
+   "starred": false
   },
   {
    "code": "SYC",
-   "name": "Seychelles"
+   "name": "Seychelles",
+   "continent": "africa",
+   "starred": true
   },
   {
    "code": "SLE",
-   "name": "Sierra Leone"
+   "name": "Sierra Leone",
+   "continent": "africa",
+   "starred": false
   },
   {
    "code": "SOM",
-   "name": "Somalia"
+   "name": "Somalia",
+   "continent": "africa",
+   "starred": false
   },
   {
    "code": "ZAF",
-   "name": "South Africa"
+   "name": "South Africa",
+   "continent": "africa",
+   "starred": false
   },
   {
    "code": "SSD",
-   "name": "South Sudan"
+   "name": "South Sudan",
+   "continent": "africa",
+   "starred": false
   },
   {
    "code": "SDN",
-   "name": "Sudan"
+   "name": "Sudan",
+   "continent": "africa",
+   "starred": false
   },
   {
    "code": "TZA",
-   "name": "Tanzania"
+   "name": "Tanzania",
+   "continent": "africa",
+   "starred": false
   },
   {
    "code": "TGO",
-   "name": "Togo"
+   "name": "Togo",
+   "continent": "africa",
+   "starred": false
   },
   {
    "code": "TUN",
-   "name": "Tunisia"
+   "name": "Tunisia",
+   "continent": "africa",
+   "starred": false
   },
   {
    "code": "UGA",
-   "name": "Uganda"
+   "name": "Uganda",
+   "continent": "africa",
+   "starred": false
   },
   {
    "code": "ZMB",
-   "name": "Zambia"
+   "name": "Zambia",
+   "continent": "africa",
+   "starred": false
   },
   {
    "code": "ZWE",
-   "name": "Zimbabwe"
+   "name": "Zimbabwe",
+   "continent": "africa",
+   "starred": false
   },
   {
    "code": "ATG",
-   "name": "Antigua and Barbuda"
+   "name": "Antigua and Barbuda",
+   "continent": "north-america",
+   "starred": true
   },
   {
    "code": "BHS",
-   "name": "Bahamas"
+   "name": "Bahamas",
+   "continent": "north-america",
+   "starred": false
   },
   {
    "code": "BRB",
-   "name": "Barbados"
+   "name": "Barbados",
+   "continent": "north-america",
+   "starred": true
   },
   {
    "code": "BLZ",
-   "name": "Belize"
+   "name": "Belize",
+   "continent": "north-america",
+   "starred": false
   },
   {
    "code": "CAN",
-   "name": "Canada"
+   "name": "Canada",
+   "continent": "north-america",
+   "starred": false
   },
   {
    "code": "CRI",
-   "name": "Costa Rica"
+   "name": "Costa Rica",
+   "continent": "north-america",
+   "starred": false
   },
   {
    "code": "CUB",
-   "name": "Cuba"
+   "name": "Cuba",
+   "continent": "north-america",
+   "starred": false
   },
   {
    "code": "DMA",
-   "name": "Dominica"
+   "name": "Dominica",
+   "continent": "north-america",
+   "starred": true
   },
   {
    "code": "DOM",
-   "name": "Dominican Republic"
+   "name": "Dominican Republic",
+   "continent": "north-america",
+   "starred": false
   },
   {
    "code": "SLV",
-   "name": "El Salvador"
+   "name": "El Salvador",
+   "continent": "north-america",
+   "starred": false
   },
   {
    "code": "GRD",
-   "name": "Grenada"
+   "name": "Grenada",
+   "continent": "north-america",
+   "starred": true
   },
   {
    "code": "GTM",
-   "name": "Guatemala"
+   "name": "Guatemala",
+   "continent": "north-america",
+   "starred": false
   },
   {
    "code": "HTI",
-   "name": "Haiti"
+   "name": "Haiti",
+   "continent": "north-america",
+   "starred": false
   },
   {
    "code": "HND",
-   "name": "Honduras"
+   "name": "Honduras",
+   "continent": "north-america",
+   "starred": false
   },
   {
    "code": "JAM",
-   "name": "Jamaica"
+   "name": "Jamaica",
+   "continent": "north-america",
+   "starred": false
   },
   {
    "code": "MEX",
-   "name": "Mexico"
+   "name": "Mexico",
+   "continent": "north-america",
+   "starred": false
   },
   {
    "code": "NIC",
-   "name": "Nicaragua"
+   "name": "Nicaragua",
+   "continent": "north-america",
+   "starred": false
   },
   {
    "code": "PAN",
-   "name": "Panama"
+   "name": "Panama",
+   "continent": "north-america",
+   "starred": false
   },
   {
    "code": "KNA",
-   "name": "Saint Kitts and Nevis"
+   "name": "Saint Kitts and Nevis",
+   "continent": "north-america",
+   "starred": true
   },
   {
    "code": "LCA",
-   "name": "Saint Lucia"
+   "name": "Saint Lucia",
+   "continent": "north-america",
+   "starred": true
   },
   {
    "code": "VCT",
-   "name": "Saint Vincent and the Grenadines"
+   "name": "Saint Vincent and the Grenadines",
+   "continent": "north-america",
+   "starred": true
   },
   {
    "code": "TTO",
-   "name": "Trinidad and Tobago"
+   "name": "Trinidad and Tobago",
+   "continent": "north-america",
+   "starred": false
   },
   {
    "code": "USA",
-   "name": "United States"
+   "name": "United States",
+   "continent": "north-america",
+   "starred": false
   },
   {
    "code": "ARG",
-   "name": "Argentina"
+   "name": "Argentina",
+   "continent": "south-america",
+   "starred": false
   },
   {
    "code": "BOL",
-   "name": "Bolivia"
+   "name": "Bolivia",
+   "continent": "south-america",
+   "starred": false
   },
   {
    "code": "BRA",
-   "name": "Brazil"
+   "name": "Brazil",
+   "continent": "south-america",
+   "starred": false
   },
   {
    "code": "CHL",
-   "name": "Chile"
+   "name": "Chile",
+   "continent": "south-america",
+   "starred": false
   },
   {
    "code": "COL",
-   "name": "Colombia"
+   "name": "Colombia",
+   "continent": "south-america",
+   "starred": false
   },
   {
    "code": "ECU",
-   "name": "Ecuador"
+   "name": "Ecuador",
+   "continent": "south-america",
+   "starred": false
   },
   {
    "code": "GUY",
-   "name": "Guyana"
+   "name": "Guyana",
+   "continent": "south-america",
+   "starred": false
   },
   {
    "code": "PRY",
-   "name": "Paraguay"
+   "name": "Paraguay",
+   "continent": "south-america",
+   "starred": false
   },
   {
    "code": "PER",
-   "name": "Peru"
+   "name": "Peru",
+   "continent": "south-america",
+   "starred": false
   },
   {
    "code": "SUR",
-   "name": "Suriname"
+   "name": "Suriname",
+   "continent": "south-america",
+   "starred": false
   },
   {
    "code": "URY",
-   "name": "Uruguay"
+   "name": "Uruguay",
+   "continent": "south-america",
+   "starred": false
   },
   {
    "code": "VEN",
-   "name": "Venezuela"
+   "name": "Venezuela",
+   "continent": "south-america",
+   "starred": false
   },
   {
    "code": "AUS",
-   "name": "Australia"
+   "name": "Australia",
+   "continent": "oceania",
+   "starred": false
   },
   {
    "code": "FSM",
-   "name": "Federated States of Micronesia"
+   "name": "Federated States of Micronesia",
+   "continent": "oceania",
+   "starred": true
   },
   {
    "code": "FJI",
-   "name": "Fiji"
+   "name": "Fiji",
+   "continent": "oceania",
+   "starred": true
   },
   {
    "code": "KIR",
-   "name": "Kiribati"
+   "name": "Kiribati",
+   "continent": "oceania",
+   "starred": true
   },
   {
    "code": "MHL",
-   "name": "Marshall Islands"
+   "name": "Marshall Islands",
+   "continent": "oceania",
+   "starred": true
   },
   {
    "code": "NRU",
-   "name": "Nauru"
+   "name": "Nauru",
+   "continent": "oceania",
+   "starred": true
   },
   {
    "code": "NZL",
-   "name": "New Zealand"
+   "name": "New Zealand",
+   "continent": "oceania",
+   "starred": false
   },
   {
    "code": "PLW",
-   "name": "Palau"
+   "name": "Palau",
+   "continent": "oceania",
+   "starred": true
   },
   {
    "code": "PNG",
-   "name": "Papua New Guinea"
+   "name": "Papua New Guinea",
+   "continent": "oceania",
+   "starred": false
   },
   {
    "code": "WSM",
-   "name": "Samoa"
+   "name": "Samoa",
+   "continent": "oceania",
+   "starred": true
   },
   {
    "code": "SLB",
-   "name": "Solomon Islands"
+   "name": "Solomon Islands",
+   "continent": "oceania",
+   "starred": true
   },
   {
    "code": "TON",
-   "name": "Tonga"
+   "name": "Tonga",
+   "continent": "oceania",
+   "starred": true
   },
   {
    "code": "TUV",
-   "name": "Tuvalu"
+   "name": "Tuvalu",
+   "continent": "oceania",
+   "starred": true
   },
   {
    "code": "VUT",
-   "name": "Vanuatu"
+   "name": "Vanuatu",
+   "continent": "oceania",
+   "starred": true
   },
   {
    "code": "PSE",
-   "name": "Palestine"
+   "name": "Palestine",
+   "continent": "asia",
+   "starred": false
   },
   {
    "code": "ENG",
-   "name": "England"
+   "name": "England",
+   "continent": "europe",
+   "starred": false
   },
   {
    "code": "SCT",
-   "name": "Scotland"
+   "name": "Scotland",
+   "continent": "europe",
+   "starred": false
   },
   {
    "code": "WLS",
-   "name": "Wales"
+   "name": "Wales",
+   "continent": "europe",
+   "starred": false
   },
   {
    "code": "NIR",
-   "name": "Northern Ireland"
+   "name": "Northern Ireland",
+   "continent": "europe",
+   "starred": false
   }
  ],
  "neighbours": {
